@@ -7,7 +7,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, RULE_DAY, RULE_HEAT, RULE_NIGHT, RULE_PAUSED
+from .const import DOMAIN, RULE_DAY, RULE_HEAT, RULE_NIGHT, RULE_PAUSED, RULE_WAITING
 from .coordinator import CoverManagerConfigEntry, CoverManagerCoordinator
 
 
@@ -24,7 +24,7 @@ class RuleSensor(CoordinatorEntity[CoverManagerCoordinator], SensorEntity):
     _attr_name = "Règle active"
     _attr_icon = "mdi:format-list-checks"
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = [RULE_PAUSED, RULE_NIGHT, RULE_DAY, RULE_HEAT]
+    _attr_options = [RULE_PAUSED, RULE_WAITING, RULE_NIGHT, RULE_DAY, RULE_HEAT]
 
     def __init__(
         self, coordinator: CoverManagerCoordinator, entry: CoverManagerConfigEntry

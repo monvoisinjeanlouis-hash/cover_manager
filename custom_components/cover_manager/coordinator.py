@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta
+from math import isfinite
 from typing import TypeAlias, TypedDict
 
 from homeassistant.components.cover import CoverEntityFeature
@@ -46,7 +47,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
         # États internes conservés entre les évaluations successives.
         # Ils évitent de basculer jour/nuit ou chaleur au moindre bruit de capteur.
-        self._day = False
+        self._day: bool | None = None
         self._heat = False
         self._since: dict[str, datetime] = {}  # Début des périodes de condition soutenue.
         self._applied: dict[str, int] = {}  # Dernière cible demandée à chaque volet.
@@ -116,6 +117,16 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 )
                 self._sensor_problems[entity_id] = problem
             return None
+        if not isfinite(value):
+            problem = "valeur non finie"
+            if self._sensor_problems.get(entity_id) != problem:
+                _LOGGER.warning(
+                    "%s : capteur %s avec une valeur non finie (%s) ; "
+                    "sa mesure ne sera pas utilisée",
+                    self.entry.title, entity_id, st.state,
+                )
+                self._sensor_problems[entity_id] = problem
+            return None
         if self._sensor_problems.pop(entity_id, None) is not None:
             _LOGGER.info("%s : capteur %s à nouveau utilisable", self.entry.title, entity_id)
         return value
@@ -141,7 +152,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         ]
 
     # ------------------------------------------------------------ règles
-    def _evaluate(self) -> tuple[int, str, str]:
+    def _evaluate(self) -> tuple[int | None, str, str]:
         """Évalue l'ensemble de l'algorithme et retourne (position, règle, motif).
 
         La priorité est la suivante : pause extérieure (traitée avant cet appel),
@@ -160,7 +171,8 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         in_window = open_t <= now.time() < close_t
 
         # La lumière confirme les transitions jour/nuit après le délai configuré.
-        lux = self._float(o.get(CONF_LUX_SENSOR))
+        lux_sensor = o.get(CONF_LUX_SENSOR)
+        lux = self._float(lux_sensor)
         delay = o[CONF_LUX_DELAY]
         _LOGGER.debug(
             "%s : évaluation horaire=%s–%s, dans la plage=%s, "
@@ -176,18 +188,45 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             self._day = False
             self._since.clear()
             reason = f"hors plage horaire ({open_s[:5]}–{close_s[:5]})"
+        elif lux_sensor and lux is None:
+            # Une mesure manquante n'est pas une confirmation de jour ou de nuit.
+            self._since.clear()
+            if self._day is None:
+                return None, RULE_WAITING, "luminosité indisponible : aucun ordre au démarrage"
+            reason = "luminosité indisponible : maintien du mode " + (
+                "jour" if self._day else "nuit"
+            )
+        elif self._day is None and lux is not None:
+            # Au démarrage, ne déduire ni le jour ni la nuit sans confirmation.
+            bright = self._sustained("bright", lux > o[CONF_LUX_OPEN], delay, now)
+            dark = self._sustained("dark", lux < o[CONF_LUX_CLOSE], delay, now)
+            if bright:
+                self._day = True
+                reason = f"luminosité > {o[CONF_LUX_OPEN]} lx depuis {delay:.0f} min"
+            elif dark:
+                self._day = False
+                reason = f"luminosité < {o[CONF_LUX_CLOSE]} lx depuis {delay:.0f} min"
+            else:
+                return (
+                    None, RULE_WAITING,
+                    "en attente de confirmation lumineuse du jour ou de la nuit : aucun ordre",
+                )
         elif self._day:
+            self._since.pop("bright", None)
             # Déjà en mode jour : une luminosité basse doit persister pour passer la nuit.
-            if lux is not None and self._sustained("dark", lux < o[CONF_LUX_CLOSE], delay, now):
+            if self._sustained(
+                "dark", lux is not None and lux < o[CONF_LUX_CLOSE], delay, now
+            ):
                 self._day = False
                 reason = f"luminosité < {o[CONF_LUX_CLOSE]} lx depuis {delay:.0f} min"
             else:
                 reason = "plage horaire de jour"
         else:
+            self._since.pop("dark", None)
             # Déjà en mode nuit : confirmer un passage au jour.
-            # Sans capteur lumineux, la présence dans la plage horaire suffit.
-            bright = lux is None or lux > o[CONF_LUX_OPEN]
-            if self._sustained("bright", bright, delay if lux is not None else 0, now):
+            # Seule l'absence de capteur configuré permet le mode horaires seul.
+            bright = not lux_sensor or (lux is not None and lux > o[CONF_LUX_OPEN])
+            if self._sustained("bright", bright, delay if lux_sensor else 0, now):
                 self._day = True
                 reason = "plage horaire de jour" + (
                     f", luminosité > {o[CONF_LUX_OPEN]} lx" if lux is not None else ""
@@ -262,7 +301,8 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             "%s : décision règle=%s, cible=%s %%, raison=%s, ouvertures=%s",
             self.entry.title, rule, target, reason, blocked_by,
         )
-        await self._apply(target, blocked_by)
+        if target is not None:
+            await self._apply(target, blocked_by)
         return {"target": target, "rule": rule, "reason": reason, "blocked_by": blocked_by}
 
     async def _apply(self, target: int, windows_open: list[str]) -> None:

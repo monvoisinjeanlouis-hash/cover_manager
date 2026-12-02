@@ -59,7 +59,8 @@ Cover_Manager est une intégration personnalisée [Home Assistant](https://www.h
 
 L'intégration évalue les règles toutes les minutes et lors de tout changement des capteurs configurés.
 
-- **Nuit** : hors de la plage horaire ou en attente de luminosité suffisante, la cible est `0 %`.
+- **Attente au démarrage** (`waiting`) : dans la plage horaire, avec un capteur de luminosité configuré, aucun ordre avant confirmation du jour ou de la nuit.
+- **Nuit** : hors de la plage horaire ou après confirmation de la nuit, la cible est `0 %` jusqu'à confirmation du jour.
 - **Jour** : dans la plage horaire et lorsque les conditions lumineuses sont remplies, la cible est `100 %`.
 - **Chaleur** : si la température atteint le seuil et que le soleil éclaire suffisamment la façade, la cible est la position de chaleur configurée.
 - **Pause** : aucun ordre n'est envoyé tant que l'interrupteur est désactivé.
@@ -76,9 +77,17 @@ flowchart TD
     A -- Oui --> B{"Dans la plage horaire ?"}
     B -- Non --> N["Nuit : cible 0 %"]
     B -- Oui --> C{"État actuel ?"}
-    C -- Nuit --> D{"Luminosité absente ou inutilisable ?"}
-    D -- Oui --> H{"Température utilisable et sun.sun présent ?"}
-    D -- Non --> E{"Luminosité > seuil d'ouverture pendant le délai ?"}
+    C -- "Non initialisé" --> S{"Capteur de luminosité configuré ?"}
+    S -- Non --> H
+    S -- Oui --> T{"Mesure utilisable et seuil confirmé pendant le délai ?"}
+    T -- Non --> W["Attente : aucune cible, aucun ordre"]
+    T -- "Seuil d'ouverture dépassé" --> H
+    T -- "Sous le seuil de fermeture" --> N
+    C -- Nuit --> D{"Capteur de luminosité configuré ?"}
+    D -- Non --> H{"Température utilisable et sun.sun présent ?"}
+    D -- Oui --> V{"Mesure lumineuse utilisable ?"}
+    V -- Non --> N
+    V -- Oui --> E{"Luminosité > seuil d'ouverture pendant le délai ?"}
     E -- Non --> N
     E -- Oui --> H
     C -- Jour --> F{"Luminosité < seuil de fermeture pendant le délai ?"}
@@ -92,7 +101,13 @@ flowchart TD
 
 Le samedi et le dimanche, les horaires de week-end remplacent individuellement les horaires habituels lorsqu'ils sont renseignés. L'heure d'ouverture est incluse dans la plage, l'heure de fermeture en est exclue. La plage doit commencer et finir le même jour.
 
-Les seuils de luminosité sont stricts : à égalité, la transition correspondante ne se déclenche pas. Si la luminosité est indisponible, le passage de nuit à jour est immédiat dans la plage horaire ; si l'état est déjà jour, l'intégration y reste. L'état de chaleur s'active à partir du seuil de température et reste actif jusqu'à ce que la température descende en dessous du seuil moins `2 °C`. Le soleil est considéré sur la façade lorsque son azimut est dans la plage configurée et que son élévation atteint le minimum.
+Les seuils de luminosité sont stricts : à égalité, la transition correspondante ne se déclenche pas. Sans capteur de luminosité configuré, le passage de nuit à jour est immédiat dans la plage horaire.
+
+Si un capteur est configuré mais absent, indisponible, inconnu ou fournit une valeur non numérique ou non finie, l'état jour/nuit déjà établi est conservé dans la plage horaire et les délais de confirmation sont remis à zéro.
+
+Au démarrage ou au rechargement de l'intégration, le jour et la nuit ne sont pas encore déterminés. Dans la plage horaire, **aucun ordre d'ouverture ou de fermeture n'est envoyé** avant confirmation lumineuse : les volets conservent leur position actuelle, notamment pendant le démarrage de Zigbee2MQTT. Une luminosité supérieure au seuil d'ouverture pendant tout le délai confirme le jour ; une luminosité inférieure au seuil de fermeture pendant tout le délai confirme la nuit. Entre les seuils ou à égalité, l'attente continue sans limite de temps. Toute mesure inutilisable interrompt la confirmation, qui doit recommencer intégralement au retour du capteur. La fermeture hors plage horaire reste prioritaire, même sans mesure lumineuse ou pendant cette attente.
+
+L'état de chaleur s'active à partir du seuil de température et reste actif jusqu'à ce que la température descende en dessous du seuil moins `2 °C`. Le soleil est considéré sur la façade lorsque son azimut est dans la plage configurée et que son élévation atteint le minimum.
 
 #### 2. Application de la cible à chaque volet
 
@@ -135,7 +150,11 @@ Pour ces exemples, supposons que l'automatisme est actif et que les réglages so
 | La cible est `0 %`, le volet est à `100 %` et une fenêtre configurée est ouverte | La fermeture est **bloquée**. Quand la fenêtre se ferme, une nouvelle évaluation peut envoyer l'ordre. |
 | La cible `100 %` n'est pas encore mémorisée et le volet immobile indique déjà `100 %` | Aucun ordre d'ouverture n'est envoyé ; la cible est mémorisée. |
 | La cible `100 %` est mémorisée, puis le volet est fermé manuellement | Aucun nouvel ordre tant que la cible reste `100 %`, même après une réévaluation. |
-| En état nuit, le capteur de luminosité est indisponible à 09:00 | Passage immédiat en **jour** ; la cible est `100 %`, sauf si la règle chaleur s'applique. |
+| Après redémarrage à 09:00, le capteur de luminosité configuré est indisponible | **Attente**, aucune cible ni aucun ordre : les volets ouverts, fermés ou partiellement ouverts gardent leur position. |
+| Après redémarrage à 09:00, le capteur indique 600 lx | Aucun ordre pendant 10 minutes, puis passage en **jour** : un volet déjà ouvert ne se ferme pas entre-temps. |
+| Après redémarrage à 18:00, le capteur indique 150 lx | Aucun ordre pendant 10 minutes, puis passage en **nuit**, cible `0 %`. |
+| En état jour, le capteur de luminosité devient indisponible | Maintien en **jour** dans la plage horaire ; tout délai de confirmation de nuit en cours est annulé. |
+| Aucun capteur de luminosité n'est configuré et il est 09:00 | Passage immédiat en **jour** selon les horaires, sauf si la règle chaleur s'applique. |
 
 ## Entités créées
 
@@ -146,13 +165,14 @@ Pour chaque configuration, Cover_Manager crée :
 
 Le capteur expose les attributs suivants :
 
-- `position_cible` : position demandée, de `0` à `100`, ou `null` en pause ;
+- `position_cible` : position demandée, de `0` à `100`, ou `null` en pause ou en attente au démarrage ;
 - `raison` : explication lisible de la règle courante ;
 - `fermeture_bloquee_par` : liste des capteurs d'ouverture actuellement ouverts, susceptibles de bloquer une fermeture.
 
 ## Dépannage
 
 - Vérifiez que les entités de capteur utilisent des états numériques.
+- Si les volets ne bougent pas après un redémarrage, vérifiez que le capteur de luminosité configuré est disponible, puis attendez le délai de confirmation avec une luminosité supérieure au seuil d'ouverture ou inférieure au seuil de fermeture. Entre les seuils, ils conservent leur position. Le capteur **Règle active** indique `waiting` et la raison de l'attente.
 - Vérifiez que les entités `cover` prennent en charge l'ouverture/fermeture ou la position.
 - Si une fermeture est bloquée, contrôlez les entités sélectionnées dans **Capteurs d'ouverture**.
 - Les journaux `info` indiquent les changements de règle, les demandes envoyées aux volets et l'activation ou la pause de l'automatisme. Les avertissements signalent notamment les capteurs configurés inutilisables et les positions non prises en charge. Une demande enregistrée ne garantit pas que le volet a terminé son déplacement.

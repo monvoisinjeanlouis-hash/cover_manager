@@ -37,6 +37,7 @@ HEAT_HYSTERESIS = 2  # °C sous le seuil pour désactiver le mode chaleur
 
 # Identifiants stables des règles exposées par le capteur "Règle active".
 RULE_PAUSED = "paused"
+RULE_WAITING = "waiting"
 RULE_NIGHT = "night"
 RULE_DAY = "day"
 RULE_HEAT = "heat"
