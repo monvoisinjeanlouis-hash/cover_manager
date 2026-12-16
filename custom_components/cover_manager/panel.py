@@ -12,13 +12,16 @@ from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 
 from .config_flow import _options_schema
 from .const import (
+    CONF_COVERS,
     CONF_SHOW_IN_SIDEBAR,
+    DEFAULTS,
     DOMAIN,
     PANEL_COMPONENT,
     PANEL_ICON,
@@ -67,7 +70,9 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         ws_get_settings,
         ws_set_settings,
         ws_list_entries,
+        ws_create_entry,
         ws_update_entry,
+        ws_delete_entry,
         ws_reapply,
     ):
         websocket_api.async_register_command(hass, command)
@@ -128,7 +133,11 @@ def _loaded_entry(hass: HomeAssistant, connection, msg) -> Any | None:
 @callback
 def ws_get_settings(hass: HomeAssistant, connection, msg) -> None:
     state: PanelState = hass.data[DATA_PANEL]
-    connection.send_result(msg["id"], {CONF_SHOW_IN_SIDEBAR: state.show_in_sidebar})
+    # Les valeurs par défaut pré-remplissent le formulaire de création.
+    connection.send_result(
+        msg["id"],
+        {CONF_SHOW_IN_SIDEBAR: state.show_in_sidebar, "defaults": DEFAULTS},
+    )
 
 
 @websocket_api.websocket_command(
@@ -194,16 +203,73 @@ def ws_update_entry(hass: HomeAssistant, connection, msg) -> None:
         connection.send_error(msg["id"], "not_found", "Groupe introuvable")
         return
     current = {**entry.data, **entry.options}
-    try:
-        # Même validation que le formulaire d'options natif.
-        options = _options_schema(current)(msg["options"])
-    except vol.Invalid as err:
-        connection.send_error(msg["id"], "invalid_format", str(err))
+    if (options := _validate_options(connection, msg, current)) is None:
         return
     # La mise à jour déclenche le rechargement de l'entrée (écouteur d'options).
     hass.config_entries.async_update_entry(
         entry, title=msg.get("title", entry.title), options=options
     )
+    if entry.state is not ConfigEntryState.LOADED:
+        # Un groupe en erreur n'a pas d'écouteur : on retente son chargement.
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+    connection.send_result(msg["id"])
+
+
+def _validate_options(connection, msg, current: dict) -> dict | None:
+    """Applique la validation du formulaire natif ; un groupe doit garder un volet."""
+    try:
+        options = _options_schema(current)(msg["options"])
+    except vol.Invalid as err:
+        connection.send_error(msg["id"], "invalid_format", str(err))
+        return None
+    if not options.get(CONF_COVERS):
+        connection.send_error(msg["id"], "invalid_format", "Sélectionnez au moins un volet")
+        return None
+    return options
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/entries/create",
+        vol.Required("title"): vol.All(str, vol.Strip, vol.Length(min=1)),
+        vol.Required("options"): dict,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_create_entry(hass: HomeAssistant, connection, msg) -> None:
+    """Crée un groupe avec toutes ses options, sans passer par le formulaire natif."""
+    if (options := _validate_options(connection, msg, {})) is None:
+        return
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": "panel"},
+        data={"title": msg["title"], "options": options},
+    )
+    if result["type"] is not FlowResultType.CREATE_ENTRY:
+        connection.send_error(
+            msg["id"], "creation_failed", result.get("reason", "Création refusée")
+        )
+        return
+    entry = result["result"]
+    _LOGGER.info("%s : groupe créé depuis le panneau", entry.title)
+    connection.send_result(msg["id"], {"entry_id": entry.entry_id})
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/entries/delete", vol.Required("entry_id"): str}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_delete_entry(hass: HomeAssistant, connection, msg) -> None:
+    """Supprime un groupe ; ses entités sont retirées avec lui."""
+    entry = hass.config_entries.async_get_entry(msg["entry_id"])
+    if entry is None or entry.domain != DOMAIN:
+        connection.send_error(msg["id"], "not_found", "Groupe introuvable")
+        return
+    title = entry.title
+    await hass.config_entries.async_remove(entry.entry_id)
+    _LOGGER.info("%s : groupe supprimé depuis le panneau", title)
     connection.send_result(msg["id"])
 
 

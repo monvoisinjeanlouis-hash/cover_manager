@@ -34,6 +34,10 @@
           "azimuth_max": "Facade max sun azimuth",
           "min_elevation": "Minimum sun elevation",
           "window_sensors": "Door/window sensors (block closing)"
+        },
+        "data_description": {
+          "lux_sensor": "Day/night method based on light. When a sensor is selected, sunrise/sunset tracking is ignored.",
+          "sun_mode": "Day/night method based on the sun, used only when no illuminance sensor is selected. Without either, only the schedule applies."
         }
       }
     }

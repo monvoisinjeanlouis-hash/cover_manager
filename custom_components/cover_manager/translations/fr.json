@@ -34,6 +34,10 @@
           "azimuth_max": "Azimut solaire max de la façade",
           "min_elevation": "Élévation solaire minimale",
           "window_sensors": "Capteurs d'ouverture (bloquent la fermeture)"
+        },
+        "data_description": {
+          "lux_sensor": "Méthode jour/nuit par la luminosité. Si un capteur est choisi, le suivi du lever et du coucher du soleil est ignoré.",
+          "sun_mode": "Méthode jour/nuit par le soleil, utilisée seulement si aucun capteur de luminosité n'est choisi. Sans les deux, seuls les horaires comptent."
         }
       }
     }

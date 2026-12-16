@@ -35,7 +35,12 @@ const SECTIONS = [
     title: "Général",
     fields: [
       { key: "title", label: "Nom du groupe", type: "text", required: true },
-      { key: "covers", label: "Volets à piloter", type: "entities", domain: "cover", required: true },
+    ],
+  },
+  {
+    title: "Volets du groupe",
+    fields: [
+      { key: "covers", label: "Volets à piloter", type: "covers", domain: "cover", required: true },
     ],
   },
   {
@@ -48,20 +53,18 @@ const SECTIONS = [
     ],
   },
   {
-    title: "Lever et coucher du soleil",
+    // Trois façons exclusives de distinguer le jour de la nuit : seuls les
+    // réglages de la méthode choisie sont affichés (voir DAYNIGHT_MODES).
+    title: "Jour et nuit",
+    daynight: true,
     fields: [
-      { key: "sun_mode", label: "Suivre le lever et le coucher du soleil", type: "boolean", hint: "Sans capteur de luminosité" },
-      { key: "sunrise_offset", label: "Décalage après le lever", type: "number", min: -240, max: 240, step: 1, unit: "min (négatif = avant)" },
-      { key: "sunset_offset", label: "Décalage après le coucher", type: "number", min: -240, max: 240, step: 1, unit: "min (négatif = avant)" },
-    ],
-  },
-  {
-    title: "Luminosité",
-    fields: [
-      { key: "lux_sensor", label: "Capteur de luminosité extérieure", type: "entity", domain: "sensor", deviceClass: "illuminance" },
-      { key: "lux_open", label: "Seuil d'ouverture", type: "number", min: 0, max: 100000, step: 10, unit: "lx" },
-      { key: "lux_close", label: "Seuil de fermeture", type: "number", min: 0, max: 100000, step: 10, unit: "lx" },
-      { key: "lux_delay", label: "Délai de confirmation", type: "number", min: 0, max: 120, step: 1, unit: "min" },
+      { key: "sun_mode", type: "hidden" },
+      { key: "sunrise_offset", mode: "sun", label: "Décalage après le lever", type: "number", min: -240, max: 240, step: 1, unit: "min (négatif = avant)" },
+      { key: "sunset_offset", mode: "sun", label: "Décalage après le coucher", type: "number", min: -240, max: 240, step: 1, unit: "min (négatif = avant)" },
+      { key: "lux_sensor", mode: "lux", label: "Capteur de luminosité extérieure", type: "entity", domain: "sensor", deviceClass: "illuminance", required: true },
+      { key: "lux_open", mode: "lux", label: "Seuil d'ouverture", type: "number", min: 0, max: 100000, step: 10, unit: "lx" },
+      { key: "lux_close", mode: "lux", label: "Seuil de fermeture", type: "number", min: 0, max: 100000, step: 10, unit: "lx" },
+      { key: "lux_delay", mode: "lux", label: "Délai de confirmation", type: "number", min: 0, max: 120, step: 1, unit: "min" },
     ],
   },
   {
@@ -83,6 +86,24 @@ const SECTIONS = [
   },
 ];
 
+const DAYNIGHT_MODES = [
+  {
+    id: "schedule", icon: "mdi:clock-outline", title: "Horaires seuls",
+    text: "Ouvre à l'heure d'ouverture, ferme à l'heure de fermeture.",
+  },
+  {
+    id: "sun", icon: "mdi:weather-sunset", title: "Lever et coucher du soleil",
+    text: "Ouvre au lever, ferme au coucher du soleil, sans sortir de la plage horaire.",
+  },
+  {
+    id: "lux", icon: "mdi:brightness-6", title: "Capteur de luminosité",
+    text: "Ouvre quand il fait clair, ferme quand il fait sombre, dans la plage horaire.",
+  },
+];
+
+// Méthode jour/nuit d'une configuration : le capteur l'emporte sur le soleil.
+const dayNightMode = (o) => (o.lux_sensor ? "lux" : o.sun_mode ? "sun" : "schedule");
+
 const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -92,6 +113,8 @@ class CoverManagerPanel extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this._entries = null;
     this._selected = null;
+    // "edit" : groupe sélectionné ; "create" : formulaire de création d'un groupe.
+    this._mode = "edit";
     this._draft = null;
     this._dirty = false;
     this._settings = null;
@@ -132,6 +155,8 @@ class CoverManagerPanel extends HTMLElement {
       if (!keepSelection || !entries.some((e) => e.entry_id === this._selected)) {
         this._selected = entries[0]?.entry_id ?? null;
       }
+      if (this._mode === "create" && keepSelection) return this._render();
+      this._mode = "edit";
       this._resetDraft();
     } catch (err) {
       this._entries = [];
@@ -147,11 +172,33 @@ class CoverManagerPanel extends HTMLElement {
   _resetDraft() {
     const entry = this._entry;
     this._draft = entry ? { title: entry.title, ...structuredClone(entry.options) } : null;
+    if (this._draft) this._draft._daynight = dayNightMode(this._draft);
+    this._luxMemo = this._draft?.lux_sensor || "";
+    this._original = entry?.options.covers ? [...entry.options.covers] : [];
     this._dirty = false;
   }
 
-  async _save() {
-    const entry = this._entry;
+  // Ouvre le formulaire de création, pré-rempli avec les valeurs par défaut.
+  _startCreate() {
+    if (this._dirty && !confirm("Abandonner les modifications non enregistrées ?")) return;
+    this._mode = "create";
+    this._draft = { title: "", covers: [], ...structuredClone(this._settings?.defaults || {}) };
+    this._draft._daynight = dayNightMode(this._draft);
+    this._luxMemo = "";
+    this._original = [];
+    this._dirty = false;
+    this._message = null;
+    this._render();
+  }
+
+  _cancelCreate() {
+    this._mode = "edit";
+    this._resetDraft();
+    this._render();
+  }
+
+  // Options à envoyer au serveur, au format du formulaire natif.
+  _collectOptions() {
     const { title, ...raw } = this._draft;
     const options = {};
     for (const section of SECTIONS) {
@@ -163,22 +210,70 @@ class CoverManagerPanel extends HTMLElement {
         options[f.key] = f.type === "time" && /^\d{2}:\d{2}$/.test(v) ? `${v}:00` : v;
       }
     }
+    return { title: (title || "").trim(), options };
+  }
+
+  async _save() {
+    const creating = this._mode === "create";
+    const { title, options } = this._collectOptions();
+    if (!title) {
+      this._flash("Donnez un nom au groupe.", true);
+      return;
+    }
     if (!options.covers?.length) {
-      this._flash("Sélectionnez au moins un volet.", true);
+      this._flash("Ajoutez au moins un volet au groupe.", true);
+      return;
+    }
+    if (this._draft._daynight === "lux" && !options.lux_sensor) {
+      this._flash("Choisissez le capteur de luminosité, ou une autre méthode jour/nuit.", true);
       return;
     }
     this._busy = true;
     this._render();
     try {
-      await this._hass.callWS({ type: "cover_manager/entries/update", entry_id: entry.entry_id, title, options });
-      this._message = { text: "Configuration enregistrée, groupe rechargé." };
-      // Laisse le temps au groupe de se recharger avant de relire sa configuration.
+      if (creating) {
+        const { entry_id } = await this._hass.callWS({ type: "cover_manager/entries/create", title, options });
+        this._mode = "edit";
+        this._selected = entry_id;
+        this._dirty = false;
+        this._message = { text: `Groupe « ${title} » créé.` };
+      } else {
+        await this._hass.callWS({ type: "cover_manager/entries/update", entry_id: this._selected, title, options });
+        this._dirty = false;
+        this._message = { text: "Configuration enregistrée, groupe rechargé." };
+      }
+      // Laisse le temps au groupe de se (re)charger avant de relire sa configuration.
       setTimeout(() => this._load(), 800);
     } catch (err) {
-      this._message = { error: true, text: `Enregistrement refusé : ${err.message || err}` };
+      this._message = { error: true, text: `${creating ? "Création" : "Enregistrement"} refusé${creating ? "e" : ""} : ${err.message || err}` };
     }
     this._busy = false;
     this._render();
+  }
+
+  async _delete() {
+    const entry = this._entry;
+    if (!entry) return;
+    const last = this._entries.length === 1;
+    const warning = `Supprimer le groupe « ${entry.title} » ?\n\nSon interrupteur et son capteur seront supprimés ; les volets ne seront plus pilotés.`
+      + (last ? "\n\nC'est le dernier groupe : cette page disparaîtra avec lui." : "");
+    if (!confirm(warning)) return;
+    this._busy = true;
+    this._render();
+    try {
+      await this._hass.callWS({ type: "cover_manager/entries/delete", entry_id: entry.entry_id });
+      this._busy = false;
+      if (last) {
+        this._navigate("/config/integrations/dashboard");
+        return;
+      }
+      this._message = { text: `Groupe « ${entry.title} » supprimé.` };
+      await this._load(false);
+    } catch (err) {
+      this._busy = false;
+      this._message = { error: true, text: `Suppression impossible : ${err.message || err}` };
+      this._render();
+    }
   }
 
   async _reapply() {
@@ -192,7 +287,8 @@ class CoverManagerPanel extends HTMLElement {
 
   async _toggleSidebar(show) {
     try {
-      this._settings = await this._hass.callWS({ type: "cover_manager/settings/update", show_in_sidebar: show });
+      const result = await this._hass.callWS({ type: "cover_manager/settings/update", show_in_sidebar: show });
+      this._settings = { ...this._settings, ...result };
       this._flash(show ? "Raccourci ajouté au menu latéral." : "Raccourci retiré du menu latéral.");
     } catch (err) {
       this._flash(`Échec : ${err.message || err}`, true);
@@ -242,11 +338,13 @@ class CoverManagerPanel extends HTMLElement {
         <div id="message"></div>
         <div class="tabs">
           ${this._entries
-            .map((e) => `<button class="tab ${e.entry_id === this._selected ? "active" : ""}" data-entry="${esc(e.entry_id)}">${esc(e.title)}</button>`)
+            .map((e) => `<button class="tab ${this._mode === "edit" && e.entry_id === this._selected ? "active" : ""}" data-entry="${esc(e.entry_id)}">${esc(e.title)}</button>`)
             .join("")}
-          <button class="tab add" id="add"><ha-icon icon="mdi:plus"></ha-icon> Ajouter un groupe</button>
+          <button class="tab add ${this._mode === "create" ? "active" : ""}" id="add"><ha-icon icon="mdi:plus"></ha-icon> Nouveau groupe</button>
         </div>
-        ${entry ? this._entryView(entry) : `<div class="card"><p>Aucun groupe configuré. Ajoutez-en un pour commencer.</p></div>`}
+        ${this._mode === "create"
+          ? this._createView()
+          : entry ? this._entryView(entry) : `<div class="card"><p>Aucun groupe configuré. Cliquez sur « Nouveau groupe » pour commencer.</p></div>`}
       </div>`;
     this._bind();
     this._renderStatus();
@@ -268,27 +366,142 @@ class CoverManagerPanel extends HTMLElement {
       </div>`;
   }
 
-  _entryView(entry) {
-    if (entry.state !== "loaded") {
-      return `<div class="card warn">Ce groupe n'est pas chargé (état : ${esc(entry.state)}). Consultez les journaux de Home Assistant.</div>`;
-    }
+  // Change de méthode jour/nuit ; le capteur choisi est mémorisé pour pouvoir revenir.
+  _setDayNight(mode) {
+    const d = this._draft;
+    if (d._daynight === mode) return;
+    if (d.lux_sensor) this._luxMemo = d.lux_sensor;
+    d._daynight = mode;
+    d.sun_mode = mode === "sun";
+    d.lux_sensor = mode === "lux" ? this._luxMemo : "";
+    this._dirty = true;
+    this._render();
+  }
+
+  _dayNightSection(s) {
+    const mode = this._draft._daynight;
+    const fields = s.fields.filter((f) => f.mode === mode);
+    const choice = DAYNIGHT_MODES.find((m) => m.id === mode);
     return `
-      <div class="card" id="status"></div>
+      <div class="card">
+        <h2>${esc(s.title)}</h2>
+        <p class="muted small section-hint">Choisissez <strong>une seule</strong> méthode pour savoir s'il fait jour.
+          Dans tous les cas, les volets restent fermés hors de la plage horaire.</p>
+        <div class="modes" role="radiogroup" aria-label="Méthode jour et nuit">
+          ${DAYNIGHT_MODES.map((m) => `
+            <label class="mode ${m.id === mode ? "selected" : ""}">
+              <input type="radio" name="daynight" value="${m.id}" ${m.id === mode ? "checked" : ""}>
+              <ha-icon icon="${m.icon}"></ha-icon>
+              <span class="mode-title">${esc(m.title)}</span>
+              <span class="muted small">${esc(m.text)}</span>
+            </label>`).join("")}
+        </div>
+        ${fields.length ? `
+          <div class="mode-settings">
+            <h3>Réglages : ${esc(choice.title.toLowerCase())}</h3>
+            <div class="grid">${fields.map((f) => this._field(f)).join("")}</div>
+          </div>` : `<p class="muted small">Aucun autre réglage : seules les heures de la section Horaires comptent.</p>`}
+      </div>`;
+  }
+
+  _sections() {
+    return SECTIONS.map((s) => s.daynight ? this._dayNightSection(s) : `
+      <div class="card">
+        <h2>${esc(s.title)}${s.fields[0].type === "covers" ? ` <span class="count">${(this._draft.covers || []).length}</span>` : ""}</h2>
+        <div class="grid">${s.fields.map((f) => this._field(f)).join("")}</div>
+      </div>`).join("");
+  }
+
+  _createView() {
+    return `
+      <div class="card intro">
+        <h2>Nouveau groupe</h2>
+        <p class="muted">Donnez un nom au groupe, ajoutez les volets à piloter ensemble, puis ajustez les règles.
+        Les autres réglages peuvent être modifiés plus tard.</p>
+      </div>
       <form id="form">
-        ${SECTIONS.map((s) => `
-          <div class="card">
-            <h2>${esc(s.title)}</h2>
-            <div class="grid">${s.fields.map((f) => this._field(f)).join("")}</div>
-          </div>`).join("")}
+        ${this._sections()}
         <div class="actions">
+          <span class="spacer"></span>
+          <button type="button" class="secondary" id="cancel-create">Annuler</button>
+          <button type="submit" class="primary" ${this._busy ? "disabled" : ""}>
+            ${this._busy ? "Création…" : "Créer le groupe"}
+          </button>
+        </div>
+      </form>`;
+  }
+
+  _entryView(entry) {
+    // Un groupe non chargé reste modifiable et supprimable : c'est souvent
+    // ainsi qu'on le répare (volet disparu, option invalide…).
+    const status = entry.state === "loaded"
+      ? `<div class="card" id="status"></div>`
+      : `<div class="card warn">Ce groupe n'est pas chargé (état : ${esc(entry.state)}). Corrigez sa configuration ci-dessous ou consultez les journaux de Home Assistant.</div>`;
+    return `
+      ${status}
+      <form id="form">
+        ${this._sections()}
+        <div class="actions">
+          <button type="button" class="danger" id="delete" ${this._busy ? "disabled" : ""}>
+            <ha-icon icon="mdi:delete-outline"></ha-icon> Supprimer le groupe
+          </button>
           <button type="button" class="link" id="native">Formulaire natif</button>
           <span class="spacer"></span>
+          ${this._dirty ? `<span class="muted small">Modifications non enregistrées</span>` : ""}
           <button type="button" class="secondary" id="cancel" ${this._dirty ? "" : "disabled"}>Annuler</button>
           <button type="submit" class="primary" ${this._dirty && !this._busy ? "" : "disabled"}>
             ${this._busy ? "Enregistrement…" : "Enregistrer"}
           </button>
         </div>
       </form>`;
+  }
+
+  // Groupe (autre que celui affiché) qui pilote déjà ce volet.
+  _ownerOf(id) {
+    return this._entries.find(
+      (e) => (this._mode === "create" || e.entry_id !== this._selected) && (e.options.covers || []).includes(id),
+    );
+  }
+
+  _coversField(f, label) {
+    const selected = Array.isArray(this._draft[f.key]) ? this._draft[f.key] : [];
+    const rest = this._candidates(f).filter((id) => !selected.includes(id));
+    const rows = selected.map((id) => {
+      const s = this._hass.states[id];
+      const pos = s?.attributes.current_position;
+      const owner = this._ownerOf(id);
+      const added = !this._original.includes(id);
+      return `<li class="cover-row">
+        <ha-icon icon="mdi:window-shutter${s?.state === "open" ? "-open" : ""}"></ha-icon>
+        <div class="cover-text">
+          <div class="cover-name">${esc(this._name(id))}</div>
+          <span class="muted small">${esc(id)}</span>
+          ${!s ? `<span class="badge error">introuvable</span>` : ""}
+          ${added && this._mode === "edit" ? `<span class="badge info">ajouté, à enregistrer</span>` : ""}
+          ${owner ? `<span class="badge warn" title="Deux groupes risquent d'envoyer des ordres contradictoires">aussi dans « ${esc(owner.title)} »</span>` : ""}
+        </div>
+        <span class="muted">${s ? esc(pos != null ? `${pos} %` : s.state) : ""}</span>
+        <button type="button" class="icon" data-remove="${f.key}" data-id="${esc(id)}" title="Retirer ce volet du groupe">
+          <ha-icon icon="mdi:close"></ha-icon></button>
+      </li>`;
+    }).join("");
+    const removed = this._mode === "edit" ? this._original.filter((id) => !selected.includes(id)) : [];
+    return `<div class="field wide">${label}
+      <ul class="cover-list">
+        ${rows || `<li class="muted empty">Aucun volet dans ce groupe : ajoutez-en au moins un.</li>`}
+      </ul>
+      ${removed.length ? `<div class="muted small">Retiré${removed.length > 1 ? "s" : ""}, à enregistrer : ${removed.map((id) => esc(this._name(id))).join(", ")}</div>` : ""}
+      <div class="add-row">
+        <select id="cover-picker" ${rest.length ? "" : "disabled"}>
+          <option value="">${rest.length ? "Choisir un volet à ajouter…" : "Tous les volets sont déjà dans ce groupe"}</option>
+          ${rest.map((id) => {
+            const owner = this._ownerOf(id);
+            return `<option value="${esc(id)}">${esc(this._name(id))} (${esc(id)})${owner ? ` — déjà dans « ${esc(owner.title)} »` : ""}</option>`;
+          }).join("")}
+        </select>
+        <button type="button" class="secondary" id="cover-add" data-add-target="${f.key}" disabled>
+          <ha-icon icon="mdi:plus"></ha-icon> Ajouter</button>
+      </div></div>`;
   }
 
   _field(f) {
@@ -313,6 +526,8 @@ class CoverManagerPanel extends HTMLElement {
           ${options.map((id) => `<option value="${esc(id)}" ${id === v ? "selected" : ""}>${esc(this._name(id))} (${esc(id)})</option>`).join("")}
         </select></label>`;
       }
+      case "covers":
+        return this._coversField(f, label);
       case "entities": {
         const selected = Array.isArray(v) ? v : [];
         const rest = this._candidates(f).filter((id) => !selected.includes(id));
@@ -495,11 +710,17 @@ class CoverManagerPanel extends HTMLElement {
       menu.narrow = this._narrow;
     }
     root.getElementById("sidebar")?.addEventListener("change", (ev) => this._toggleSidebar(ev.target.checked));
-    root.getElementById("add")?.addEventListener("click", () => this._navigate("/config/integrations/dashboard/add?domain=cover_manager"));
+    root.getElementById("add")?.addEventListener("click", () => this._startCreate());
     root.getElementById("native")?.addEventListener("click", () => this._navigate("/config/integrations/integration/cover_manager"));
+    root.getElementById("delete")?.addEventListener("click", () => this._delete());
+    root.querySelectorAll("input[name=daynight]").forEach((radio) =>
+      radio.addEventListener("change", () => radio.checked && this._setDayNight(radio.value))
+    );
+    root.getElementById("cancel-create")?.addEventListener("click", () => this._cancelCreate());
     root.querySelectorAll("[data-entry]").forEach((btn) =>
       btn.addEventListener("click", () => {
         if (this._dirty && !confirm("Abandonner les modifications non enregistrées ?")) return;
+        this._mode = "edit";
         this._selected = btn.dataset.entry;
         this._message = null;
         this._resetDraft();
@@ -512,7 +733,7 @@ class CoverManagerPanel extends HTMLElement {
       ev.preventDefault();
       if (form.reportValidity()) this._save();
     });
-    root.getElementById("cancel").addEventListener("click", () => {
+    root.getElementById("cancel")?.addEventListener("click", () => {
       this._resetDraft();
       this._render();
     });
@@ -534,6 +755,18 @@ class CoverManagerPanel extends HTMLElement {
         this._render();
       })
     );
+    const picker = form.querySelector("#cover-picker");
+    const addBtn = form.querySelector("#cover-add");
+    if (picker && addBtn) {
+      picker.addEventListener("change", () => (addBtn.disabled = !picker.value));
+      addBtn.addEventListener("click", () => {
+        if (!picker.value) return;
+        const key = addBtn.dataset.addTarget;
+        this._draft[key] = [...(this._draft[key] || []), picker.value];
+        this._dirty = true;
+        this._render();
+      });
+    }
     form.querySelectorAll("[data-remove]").forEach((btn) =>
       btn.addEventListener("click", () => {
         const key = btn.dataset.remove;
@@ -571,13 +804,36 @@ const STYLE = `
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
   .chip { display: inline-flex; align-items: center; gap: 4px; background: var(--secondary-background-color); border-radius: 14px; padding: 4px 4px 4px 10px; font-size: 14px; }
   .chip button { border: none; background: none; color: var(--secondary-text-color); cursor: pointer; font-size: 16px; line-height: 1; padding: 0 4px; }
-  .actions { display: flex; align-items: center; gap: 8px; margin-bottom: 32px; }
+  .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 32px; position: sticky; bottom: 0; padding: 12px 0; background: var(--primary-background-color); z-index: 1; }
   .spacer { flex: 1; }
   button.primary, button.secondary, button.link { font: inherit; border-radius: 6px; padding: 8px 16px; cursor: pointer; }
   button.primary { background: var(--primary-color); color: var(--text-primary-color, #fff); border: none; }
   button.secondary { background: none; color: var(--primary-color); border: 1px solid var(--primary-color); }
   button.link { background: none; border: none; color: var(--secondary-text-color); text-decoration: underline; padding: 8px 0; }
+  button.danger { font: inherit; border-radius: 6px; padding: 8px 12px; cursor: pointer; background: none; color: var(--error-color, #db4437); border: 1px solid var(--error-color, #db4437); display: inline-flex; align-items: center; gap: 4px; }
+  button.danger ha-icon, button.secondary ha-icon { --mdc-icon-size: 18px; }
+  button.secondary { display: inline-flex; align-items: center; gap: 4px; }
+  button.icon { border: none; background: none; color: var(--secondary-text-color); cursor: pointer; padding: 4px; border-radius: 50%; display: inline-flex; }
+  button.icon:hover { color: var(--error-color, #db4437); background: rgba(219, 68, 55, .1); }
   button:disabled { opacity: .45; cursor: default; }
+  .count { font-size: 12px; font-weight: 400; padding: 1px 8px; border-radius: 10px; background: var(--secondary-background-color); color: var(--secondary-text-color); vertical-align: middle; }
+  .cover-list { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .cover-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--secondary-background-color); }
+  .cover-list .empty { padding: 8px; }
+  .add-row { display: flex; gap: 8px; align-items: center; }
+  .add-row select { flex: 1; }
+  .intro p { margin: 0; }
+  .section-hint { margin: -6px 0 12px; }
+  .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+  .mode { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 12px 12px 12px 40px; border: 2px solid var(--divider-color); border-radius: 10px; cursor: pointer; }
+  .mode:hover { border-color: var(--secondary-text-color); }
+  .mode.selected { border-color: var(--primary-color); background: rgba(3, 169, 244, .06); }
+  .mode input { position: absolute; left: 12px; top: 13px; margin: 0; accent-color: var(--primary-color); }
+  .mode ha-icon { position: absolute; right: 12px; top: 10px; --mdc-icon-size: 20px; color: var(--secondary-text-color); }
+  .mode.selected ha-icon { color: var(--primary-color); }
+  .mode-title { font-weight: 500; padding-right: 24px; }
+  .mode-settings { margin-top: 12px; padding: 12px; border-radius: 10px; border: 1px solid var(--primary-color); border-top-width: 3px; }
+  .mode-settings h3 { margin: 0 0 10px; }
   .status-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .status-head > ha-icon { --mdc-icon-size: 36px; }
   .status-text { flex: 1; min-width: 180px; }

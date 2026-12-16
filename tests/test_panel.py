@@ -6,9 +6,11 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import Unauthorized
 
 from custom_components.cover_manager import panel
+from custom_components.cover_manager.config_flow import CoverManagerConfigFlow
 from custom_components.cover_manager.const import DOMAIN
 
 
@@ -86,6 +88,69 @@ class PanelWebSocketTests(unittest.IsolatedAsyncioTestCase):
         )
         self.entry.runtime_data.reset_applied.assert_called_once()
         self.entry.runtime_data.async_refresh.assert_awaited_once()
+
+    def test_update_refuses_group_without_cover(self):
+        self.update(options={"covers": [], "open_time": "08:00:00", "close_time": "21:00:00"})
+        self.config_entries.async_update_entry.assert_not_called()
+        self.assertEqual(self.connection.send_error.call_args.args[1], "invalid_format")
+
+    def test_update_reloads_group_that_failed_to_load(self):
+        self.entry.state = ConfigEntryState.SETUP_ERROR
+        self.config_entries.async_schedule_reload = Mock()
+        self.update(options={"covers": ["cover.b"], "open_time": "08:00:00", "close_time": "21:00:00"})
+        self.config_entries.async_schedule_reload.assert_called_once_with("abc")
+
+    async def create(self, **msg):
+        handler = inspect.unwrap(panel.ws_create_entry)
+        await handler(self.hass, self.connection, {"id": 4, "type": f"{DOMAIN}/entries/create", **msg})
+
+    async def test_create_starts_flow_with_validated_options(self):
+        new_entry = SimpleNamespace(entry_id="new", title="Étage")
+        self.config_entries.flow = SimpleNamespace(
+            async_init=AsyncMock(
+                return_value={"type": FlowResultType.CREATE_ENTRY, "result": new_entry}
+            )
+        )
+        await self.create(title="Étage", options={"covers": ["cover.b", "cover.c"]})
+        self.connection.send_error.assert_not_called()
+        self.connection.send_result.assert_called_once_with(4, {"entry_id": "new"})
+        args, kwargs = self.config_entries.flow.async_init.call_args
+        self.assertEqual(args, (DOMAIN,))
+        self.assertEqual(kwargs["context"], {"source": "panel"})
+        self.assertEqual(kwargs["data"]["title"], "Étage")
+        options = kwargs["data"]["options"]
+        self.assertEqual(options["covers"], ["cover.b", "cover.c"])
+        # Valeurs par défaut complétées pour les options non fournies.
+        self.assertEqual(options["open_time"], "08:00:00")
+
+    async def test_create_requires_a_cover(self):
+        self.config_entries.flow = SimpleNamespace(async_init=AsyncMock())
+        await self.create(title="Vide", options={"covers": []})
+        self.config_entries.flow.async_init.assert_not_awaited()
+        self.assertEqual(self.connection.send_error.call_args.args[1], "invalid_format")
+
+    async def test_delete_removes_entry(self):
+        self.config_entries.async_remove = AsyncMock(return_value={})
+        handler = inspect.unwrap(panel.ws_delete_entry)
+        await handler(self.hass, self.connection, {"id": 5, "type": f"{DOMAIN}/entries/delete", "entry_id": "abc"})
+        self.config_entries.async_remove.assert_awaited_once_with("abc")
+        self.connection.send_result.assert_called_once_with(5)
+
+    async def test_delete_unknown_entry(self):
+        self.config_entries.async_remove = AsyncMock()
+        handler = inspect.unwrap(panel.ws_delete_entry)
+        await handler(self.hass, self.connection, {"id": 6, "type": f"{DOMAIN}/entries/delete", "entry_id": "zzz"})
+        self.config_entries.async_remove.assert_not_awaited()
+        self.assertEqual(self.connection.send_error.call_args.args[1], "not_found")
+
+    async def test_config_flow_panel_step_creates_entry_with_options(self):
+        flow = CoverManagerConfigFlow()
+        flow.async_create_entry = Mock(return_value={"type": "create_entry"})
+        options = {"covers": ["cover.a"], "open_time": "08:00:00"}
+        await flow.async_step_panel({"title": "Salon", "options": options})
+        flow.async_create_entry.assert_called_once_with(
+            title="Salon", data={"covers": ["cover.a"]}, options=options
+        )
 
     def test_non_admin_is_refused(self):
         self.connection.user.is_admin = False

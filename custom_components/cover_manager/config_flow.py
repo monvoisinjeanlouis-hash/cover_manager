@@ -87,6 +87,15 @@ class CoverManagerConfigFlow(ConfigFlow, domain=DOMAIN):
         )
         return self.async_show_form(step_id="user", data_schema=schema)
 
+    async def async_step_panel(self, data):
+        """Création depuis le panneau de gestion : nom et options déjà validés."""
+        options = data["options"]
+        return self.async_create_entry(
+            title=data["title"],
+            data={CONF_COVERS: options[CONF_COVERS]},
+            options=options,
+        )
+
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> CoverManagerOptionsFlow:

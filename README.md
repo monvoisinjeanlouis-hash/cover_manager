@@ -53,13 +53,24 @@ Cover_Manager ajoute une page **Gestion des volets** (`/cover-manager`), réserv
 - mettre l'automatisme en pause ou le réactiver ;
 - **Réappliquer** : oublier les cibles mémorisées et renvoyer la cible courante, y compris aux volets déplacés à la main ;
 - modifier toutes les options d'un groupe, et son nom, sans passer par le formulaire natif ;
-- ajouter un nouveau groupe.
+- ajouter ou retirer des volets d'un groupe : la section **Volets du groupe** liste les volets pilotés, avec un bouton pour retirer chacun et un sélecteur pour en ajouter. Un volet déjà piloté par un autre groupe est signalé ;
+- créer un groupe avec **Nouveau groupe** : nom, volets et options dans un seul formulaire, pré-rempli avec les valeurs par défaut ;
+- supprimer un groupe avec **Supprimer le groupe**, après confirmation. Son interrupteur et son capteur sont supprimés avec lui. Supprimer le dernier groupe retire aussi cette page ;
+- corriger ou supprimer un groupe qui n'a pas pu se charger : il est rechargé à l'enregistrement.
 
 La case **Raccourci dans le menu**, en haut de la page, ajoute ou retire l'entrée **Volets** du menu latéral de Home Assistant. Ce réglage est commun à tous les groupes et conservé après un redémarrage ; le raccourci est affiché par défaut. Sans raccourci, la page reste accessible depuis la fiche de l'appareil (bouton **Visiter**) ou à l'adresse `/cover-manager`.
 
 Après une mise à jour de l'intégration, rechargez la page du navigateur si l'ancienne version du panneau reste affichée.
 
 ### Options disponibles
+
+Le passage du jour à la nuit se fait selon **une seule** des trois méthodes suivantes ; dans le panneau, il suffit de choisir la méthode dans la section **Jour et nuit**, et seuls ses réglages sont affichés :
+
+- **Horaires seuls** : ouverture et fermeture aux heures configurées ;
+- **Lever et coucher du soleil** : option *Suivre le lever et le coucher du soleil*, avec ses décalages ;
+- **Capteur de luminosité** : capteur, seuils et délai de confirmation. Si un capteur est choisi, le suivi du soleil est ignoré.
+
+Quelle que soit la méthode, les volets restent fermés en dehors de la plage horaire.
 
 | Option | Description |
 | --- | --- |
