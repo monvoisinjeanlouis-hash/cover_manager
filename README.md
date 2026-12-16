@@ -17,16 +17,21 @@ Cover_Manager est une intégration personnalisée [Home Assistant](https://www.h
 
 ## Installation
 
-### Via HACS
+### Via HACS (recommandé)
 
-1. Ajoutez ce dépôt comme intégration personnalisée dans HACS.
-2. Installez **Cover_Manager**.
-3. Redémarrez Home Assistant.
+[![Ouvrir votre instance Home Assistant et afficher ce dépôt dans HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=monvoisinjeanlouis-hash&repository=cover_manager&category=integration)
+
+[![Ouvrir votre instance Home Assistant et commencer la configuration de Cover_Manager.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=cover_manager)
+
+1. Cliquez sur le premier bouton ci-dessus, ou ajoutez `https://github.com/monvoisinjeanlouis-hash/cover_manager` comme dépôt personnalisé dans HACS, catégorie **Intégration**.
+2. Cliquez sur **Télécharger**, puis redémarrez Home Assistant.
+3. Cliquez sur le second bouton ci-dessus, ou suivez les étapes de la section [Configuration](#configuration).
 
 ### Installation manuelle
 
-1. Copiez `custom_components/cover_manager` dans le dossier `custom_components` de votre configuration Home Assistant.
-2. Redémarrez Home Assistant.
+1. Téléchargez la dernière version depuis les [tags du dépôt](https://github.com/monvoisinjeanlouis-hash/cover_manager/tags).
+2. Copiez `custom_components/cover_manager` dans le dossier `custom_components` de votre configuration Home Assistant.
+3. Redémarrez Home Assistant, puis cliquez sur le second bouton ci-dessus pour ajouter l'intégration.
 
 > **Migration depuis l'ancien domaine `volets_manager` :** Home Assistant identifie une intégration par son domaine. Après ce renommage, supprimez l'ancienne intégration dans **Paramètres > Appareils et services**, retirez l'ancien dossier `custom_components/volets_manager`, installez la nouvelle version, puis ajoutez **Cover_Manager**. Les options de l'ancienne entrée devront être configurées à nouveau.
 
