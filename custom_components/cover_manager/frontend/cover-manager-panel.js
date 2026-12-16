@@ -801,6 +801,7 @@ const STYLE = `
   .tab { border: 1px solid var(--divider-color); background: var(--card-background-color); color: var(--primary-text-color); border-radius: 18px; padding: 6px 14px; cursor: pointer; font: inherit; display: inline-flex; align-items: center; gap: 4px; }
   .tab.active { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
   .tab.add { border-style: dashed; color: var(--primary-color); }
+  .tab.add.active { border-style: solid; color: var(--text-primary-color, #fff); }
   .tab ha-icon { --mdc-icon-size: 18px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 16px; }
   .field { display: flex; flex-direction: column; gap: 4px; }
