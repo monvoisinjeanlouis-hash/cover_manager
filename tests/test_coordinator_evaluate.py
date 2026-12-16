@@ -45,9 +45,15 @@ class DayNightTests(unittest.IsolatedAsyncioTestCase):
             _since={},
             _applied={},
             _sensor_problems={},
+            _forecast_max=None,
+            _forecast_date=None,
+            _forecast_fetched=None,
             _windows_open=Mock(return_value=[]),
         )
-        for name in ("_float", "_sustained", "_evaluate", "_apply"):
+        for name in (
+            "_float", "_sustained", "_evaluate", "_apply", "_async_refresh_forecast",
+            "_forecast_problem",
+        ):
             method = getattr(CoverManagerCoordinator, name)
             setattr(self.coordinator, name, method.__get__(self.coordinator))
         clock = patch(

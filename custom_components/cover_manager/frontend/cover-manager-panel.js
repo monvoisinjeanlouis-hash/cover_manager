@@ -45,8 +45,8 @@ const SECTIONS = [
   {
     title: "Chaleur et soleil",
     fields: [
-      { key: "temp_sensor", label: "Capteur de température extérieure", type: "entity", domain: "sensor", deviceClass: "temperature" },
-      { key: "heat_threshold", label: "Seuil de chaleur", type: "number", min: 10, max: 45, step: 0.5, unit: "°C" },
+      { key: "weather_entity", label: "Prévisions météo", type: "entity", domain: "weather" },
+      { key: "heat_threshold", label: "Seuil de journée chaude", type: "number", min: 10, max: 45, step: 0.5, unit: "°C max prévu" },
       { key: "heat_position", label: "Position en cas de chaleur", type: "number", min: 0, max: 100, step: 5, unit: "% ouvert" },
       { key: "azimuth_min", label: "Azimut solaire min de la façade", type: "number", min: 0, max: 360, step: 1, unit: "°" },
       { key: "azimuth_max", label: "Azimut solaire max de la façade", type: "number", min: 0, max: 360, step: 1, unit: "°" },

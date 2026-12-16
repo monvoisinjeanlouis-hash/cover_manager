@@ -1,6 +1,6 @@
 # Cover_Manager
 
-Cover_Manager est une intégration personnalisée [Home Assistant](https://www.home-assistant.io/) qui pilote automatiquement plusieurs volets selon les horaires, la luminosité extérieure, la température et l'orientation solaire.
+Cover_Manager est une intégration personnalisée [Home Assistant](https://www.home-assistant.io/) qui pilote automatiquement plusieurs volets selon les horaires, la luminosité extérieure, les prévisions météo et l'orientation solaire.
 
 ## Fonctionnalités
 
@@ -8,8 +8,8 @@ Cover_Manager est une intégration personnalisée [Home Assistant](https://www.h
 - Horaires d'ouverture et de fermeture différents en semaine et le week-end.
 - Passage automatique en mode jour ou nuit selon la luminosité extérieure.
 - Délai configurable pour éviter les changements dus à une variation lumineuse passagère.
-- Fermeture partielle lorsqu'il fait chaud et que le soleil atteint la façade.
-- Hystérésis de température pour limiter les allers-retours autour du seuil de chaleur.
+- Fermeture partielle anticipée les jours chauds : la température maximale prévue par une entité `weather` déclenche la protection dès l'arrivée du soleil sur la façade, sans attendre que la chaleur s'installe.
+- Hystérésis sur la prévision pour éviter les allers-retours quand elle est révisée autour du seuil.
 - Blocage de toute fermeture tant qu'une porte ou une fenêtre configurée est ouverte.
 - Interrupteur pour mettre temporairement l'automatisme en pause.
 - Capteur indiquant la règle active, la position cible et la raison de la décision.
@@ -63,8 +63,8 @@ Après une mise à jour de l'intégration, rechargez la page du navigateur si l'
 | Seuil d'ouverture | Luminosité minimale pour passer en mode jour |
 | Seuil de fermeture | Luminosité sous laquelle passer en mode nuit |
 | Délai de confirmation | Durée pendant laquelle la condition doit rester vraie |
-| Capteur de température extérieure | Mesure utilisée pour activer le mode chaleur |
-| Seuil de chaleur | Température d'entrée dans le mode chaleur |
+| Prévisions météo | Entité `weather` fournissant des prévisions quotidiennes ; sans elle, la règle chaleur est désactivée |
+| Seuil de journée chaude | Température maximale prévue à partir de laquelle la journée est considérée chaude (`28 °C` par défaut) |
 | Position en cas de chaleur | Pourcentage d'ouverture demandé, par exemple `30 %` |
 | Azimut solaire min / max | Plage d'azimut correspondant à la façade |
 | Élévation solaire minimale | Hauteur minimale du soleil pour prendre en compte la chaleur |
@@ -77,7 +77,7 @@ L'intégration évalue les règles toutes les minutes et lors de tout changement
 - **Attente au démarrage** (`waiting`) : dans la plage horaire, avec un capteur de luminosité configuré, aucun ordre avant confirmation du jour ou de la nuit.
 - **Nuit** : hors de la plage horaire ou après confirmation de la nuit, la cible est `0 %` jusqu'à confirmation du jour.
 - **Jour** : dans la plage horaire et lorsque les conditions lumineuses sont remplies, la cible est `100 %`.
-- **Chaleur** : si la température atteint le seuil et que le soleil éclaire suffisamment la façade, la cible est la position de chaleur configurée.
+- **Chaleur** : si la température maximale prévue aujourd'hui atteint le seuil et que le soleil éclaire suffisamment la façade, la cible est la position de chaleur configurée.
 - **Pause** : aucun ordre n'est envoyé tant que l'interrupteur est désactivé.
 
 La position cible n'est envoyée que lorsqu'elle change par rapport à la dernière cible enregistrée pour chaque volet et que le volet n'est pas déjà à cette position. Cela évite de rouvrir systématiquement un volet déplacé manuellement tant qu'une nouvelle règle ne doit pas être appliquée. Si le volet ne fournit pas sa position, son état `open` est considéré comme ouvert à 100 % et son état `closed` comme fermé à 0 % ; une position partielle ne peut pas être vérifiée.
@@ -99,7 +99,7 @@ flowchart TD
     T -- "Seuil d'ouverture dépassé" --> H
     T -- "Sous le seuil de fermeture" --> N
     C -- Nuit --> D{"Capteur de luminosité configuré ?"}
-    D -- Non --> H{"Température utilisable et sun.sun présent ?"}
+    D -- Non --> H{"Journée chaude prévue et sun.sun présent ?"}
     D -- Oui --> V{"Mesure lumineuse utilisable ?"}
     V -- Non --> N
     V -- Oui --> E{"Luminosité > seuil d'ouverture pendant le délai ?"}
@@ -109,7 +109,7 @@ flowchart TD
     F -- Oui --> N
     F -- Non --> H
     H -- Non --> J["Jour : cible 100 %"]
-    H -- Oui --> I{"Chaleur active et soleil sur la façade ?"}
+    H -- Oui --> I{"Soleil sur la façade ?"}
     I -- Oui --> K["Chaleur : cible configurée"]
     I -- Non --> J
 ```
@@ -122,7 +122,17 @@ Si un capteur est configuré mais absent, indisponible, inconnu ou fournit une v
 
 Au démarrage ou au rechargement de l'intégration, le jour et la nuit ne sont pas encore déterminés. Dans la plage horaire, **aucun ordre d'ouverture ou de fermeture n'est envoyé** avant confirmation lumineuse : les volets conservent leur position actuelle, notamment pendant le démarrage de Zigbee2MQTT. Une luminosité supérieure au seuil d'ouverture pendant tout le délai confirme le jour ; une luminosité inférieure au seuil de fermeture pendant tout le délai confirme la nuit. Entre les seuils ou à égalité, l'attente continue sans limite de temps. Toute mesure inutilisable interrompt la confirmation, qui doit recommencer intégralement au retour du capteur. La fermeture hors plage horaire reste prioritaire, même sans mesure lumineuse ou pendant cette attente.
 
-L'état de chaleur s'active à partir du seuil de température et reste actif jusqu'à ce que la température descende en dessous du seuil moins `2 °C`. Le soleil est considéré sur la façade lorsque son azimut est dans la plage configurée et que son élévation atteint le minimum.
+#### Règle chaleur et prévisions météo
+
+Attendre que la température extérieure mesurée atteigne un seuil revient souvent à fermer trop tard : le soleil a déjà chauffé la pièce pendant toute la matinée. Cover_Manager se fonde donc sur la **température maximale prévue aujourd'hui**, lue sur l'entité **Prévisions météo** (service `weather.get_forecasts`, prévisions quotidiennes). Lorsqu'elle atteint le **seuil de journée chaude**, la position de chaleur est appliquée **dès que le soleil atteint la façade**, même s'il fait encore frais dehors.
+
+- Le soleil est considéré sur la façade lorsque son azimut est dans la plage configurée et que son élévation atteint le minimum. Lorsqu'il quitte la façade, les volets reviennent à `100 %`.
+- Une journée reste considérée chaude jusqu'à ce que la prévision descende sous le seuil moins `2 °C` : une légère révision à la baisse ne rouvre pas les volets.
+- Les prévisions sont relues au plus toutes les 30 minutes ; en cas d'échec, la dernière valeur du jour est conservée. La prévision de la veille n'est jamais réutilisée.
+- Seule l'entrée de prévision datée d'aujourd'hui est utilisée. Si le fournisseur n'en propose pas, la règle chaleur ne s'applique pas et un avertissement est journalisé.
+- Sans entité météo configurée, la règle chaleur est désactivée.
+
+> **Mise à jour depuis une version utilisant un capteur de température :** le capteur de température extérieure n'est plus utilisé. Sélectionnez une entité **Prévisions météo** et vérifiez le **seuil de journée chaude**, qui porte désormais sur la température maximale prévue et non plus sur la température mesurée.
 
 #### 2. Application de la cible à chaque volet
 
@@ -153,7 +163,7 @@ Pour ces exemples, supposons que l'automatisme est actif et que les réglages so
 | Plage horaire | 08:00 à 20:00 |
 | Seuils de luminosité | Ouverture : 500 lx ; fermeture : 200 lx |
 | Délai de confirmation | 10 minutes |
-| Seuil de chaleur | 26 °C |
+| Seuil de journée chaude | 28 °C (max prévu) |
 | Position de chaleur | 30 % |
 
 | Situation | Décision |
@@ -161,7 +171,9 @@ Pour ces exemples, supposons que l'automatisme est actif et que les réglages so
 | À 07:30, hors plage horaire | **Nuit**, cible `0 %`, quelle que soit la luminosité. |
 | En état nuit, 600 lx sont observés pendant 10 minutes à partir de 08:00 | Passage en **jour**, cible `100 %`. Avant confirmation, la cible reste `0 %`. |
 | En état jour, 150 lx sont observés pendant 10 minutes | Passage en **nuit**, cible `0 %`. Une baisse plus courte ne suffit pas. |
-| En état jour, il fait 26 °C et le soleil éclaire la façade | **Chaleur**, cible `30 %`. Avec le soleil toujours sur la façade, la chaleur reste active à 25 °C ; elle se désactive en dessous de 24 °C. |
+| À 10:00, il fait encore 20 °C, la météo prévoit 32 °C et le soleil arrive sur la façade | **Chaleur**, cible `30 %`, sans attendre que la température monte. |
+| La météo prévoit 25 °C | Les volets restent à `100 %` toute la journée, même au soleil. |
+| La prévision passe de 29 °C à 27 °C dans la journée | La chaleur reste active ; elle se désactive sous 26 °C. |
 | La cible est `0 %`, le volet est à `100 %` et une fenêtre configurée est ouverte | La fermeture est **bloquée**. Quand la fenêtre se ferme, une nouvelle évaluation peut envoyer l'ordre. |
 | La cible `100 %` n'est pas encore mémorisée et le volet immobile indique déjà `100 %` | Aucun ordre d'ouverture n'est envoyé ; la cible est mémorisée. |
 | La cible `100 %` est mémorisée, puis le volet est fermé manuellement | Aucun nouvel ordre tant que la cible reste `100 %`, même après une réévaluation. |
@@ -182,11 +194,12 @@ Le capteur expose les attributs suivants :
 
 - `position_cible` : position demandée, de `0` à `100`, ou `null` en pause ou en attente au démarrage ;
 - `raison` : explication lisible de la règle courante ;
-- `fermeture_bloquee_par` : liste des capteurs d'ouverture actuellement ouverts, susceptibles de bloquer une fermeture.
+- `fermeture_bloquee_par` : liste des capteurs d'ouverture actuellement ouverts, susceptibles de bloquer une fermeture ;
+- `temperature_max_prevue` : température maximale prévue aujourd'hui, ou `null` sans entité météo ou sans prévision disponible.
 
 ## Dépannage
 
-- Vérifiez que les entités de capteur utilisent des états numériques.
+- Vérifiez que le capteur de luminosité utilise des états numériques et que l'entité météo fournit des prévisions quotidiennes (attribut `temperature_max_prevue` du capteur **Règle active**).
 - Si les volets ne bougent pas après un redémarrage, vérifiez que le capteur de luminosité configuré est disponible, puis attendez le délai de confirmation avec une luminosité supérieure au seuil d'ouverture ou inférieure au seuil de fermeture. Entre les seuils, ils conservent leur position. Le capteur **Règle active** indique `waiting` et la raison de l'attente.
 - Vérifiez que les entités `cover` prennent en charge l'ouverture/fermeture ou la position.
 - Si une fermeture est bloquée, contrôlez les entités sélectionnées dans **Capteurs d'ouverture**.
@@ -202,4 +215,4 @@ logger:
 
 ## Compatibilité
 
-Cette intégration utilise uniquement les services et entités standards de Home Assistant. Elle dépend optionnellement de l'entité `sun.sun` pour le calcul de l'exposition solaire.
+Cette intégration utilise uniquement les services et entités standards de Home Assistant. La règle chaleur nécessite l'entité `sun.sun` pour le calcul de l'exposition solaire et une entité `weather` fournissant des prévisions quotidiennes.

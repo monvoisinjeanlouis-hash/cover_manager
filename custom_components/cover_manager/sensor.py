@@ -49,4 +49,5 @@ class RuleSensor(CoordinatorEntity[CoverManagerCoordinator], SensorEntity):
             "position_cible": d.get("target"),
             "raison": d.get("reason"),
             "fermeture_bloquee_par": d.get("blocked_by"),
+            "temperature_max_prevue": d.get("forecast_max"),
         }

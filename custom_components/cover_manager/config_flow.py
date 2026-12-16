@@ -50,8 +50,8 @@ def _options_schema(o: dict) -> vol.Schema:
             vol.Optional(CONF_LUX_OPEN, default=d(CONF_LUX_OPEN)): _num(0, 100000, 10, "lx"),
             vol.Optional(CONF_LUX_CLOSE, default=d(CONF_LUX_CLOSE)): _num(0, 100000, 10, "lx"),
             vol.Optional(CONF_LUX_DELAY, default=d(CONF_LUX_DELAY)): _num(0, 120, 1, "min"),
-            vol.Optional(CONF_TEMP_SENSOR, description=_suggest(o, CONF_TEMP_SENSOR)): EntitySelector(
-                EntitySelectorConfig(domain="sensor", device_class="temperature")
+            vol.Optional(CONF_WEATHER, description=_suggest(o, CONF_WEATHER)): EntitySelector(
+                EntitySelectorConfig(domain="weather")
             ),
             vol.Optional(CONF_HEAT_THRESHOLD, default=d(CONF_HEAT_THRESHOLD)): _num(10, 45, 0.5, "°C"),
             vol.Optional(CONF_HEAT_POSITION, default=d(CONF_HEAT_POSITION)): _num(0, 100, 5, "%"),

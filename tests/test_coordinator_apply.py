@@ -170,6 +170,8 @@ class EvaluationLogTests(unittest.IsolatedAsyncioTestCase):
             _evaluate=Mock(return_value=(100, "day", "plage horaire de jour")),
             _windows_open=Mock(return_value=[]),
             _apply=AsyncMock(),
+            _async_refresh_forecast=AsyncMock(),
+            _forecast_max=None,
         )
         with self.assertLogs("custom_components.cover_manager.coordinator", level="INFO") as logs:
             coordinator.data = await CoverManagerCoordinator._async_update_data(coordinator)

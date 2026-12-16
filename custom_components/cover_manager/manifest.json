@@ -15,7 +15,8 @@
     "websocket_api"
   ],
   "after_dependencies": [
-    "sun"
+    "sun",
+    "weather"
   ],
   "iot_class": "calculated",
   "requirements": []

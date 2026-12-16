@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from math import isfinite
 from typing import TypeAlias, TypedDict
 
@@ -10,12 +10,13 @@ from homeassistant.components.cover import CoverEntityFeature
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .const import *  # noqa: F403
-from .const import DEFAULTS, DOMAIN, HEAT_HYSTERESIS
+from .const import DEFAULTS, DOMAIN, FORECAST_REFRESH, HEAT_HYSTERESIS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -27,6 +28,7 @@ class CoordinatorData(TypedDict):
     rule: str
     reason: str
     blocked_by: list[str]
+    forecast_max: float | None
 
 
 CoverManagerConfigEntry: TypeAlias = ConfigEntry["CoverManagerCoordinator"]
@@ -52,6 +54,10 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._since: dict[str, datetime] = {}  # Début des périodes de condition soutenue.
         self._applied: dict[str, int] = {}  # Dernière cible demandée à chaque volet.
         self._sensor_problems: dict[str, str] = {}
+        # Température maximale prévue aujourd'hui, pour anticiper une journée chaude.
+        self._forecast_max: float | None = None
+        self._forecast_date: date | None = None
+        self._forecast_fetched: datetime | None = None
         self._unsub = None
 
     # ------------------------------------------------------------ config
@@ -70,7 +76,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
     @callback
     def async_start_listeners(self) -> None:
         o = self.opts
-        ids = [o.get(CONF_LUX_SENSOR), o.get(CONF_TEMP_SENSOR), *o.get(CONF_WINDOW_SENSORS, [])]
+        ids = [o.get(CONF_LUX_SENSOR), *o.get(CONF_WINDOW_SENSORS, [])]
         ids = [i for i in ids if i]
         if ids:
             self._unsub = async_track_state_change_event(self.hass, ids, self._on_change)
@@ -150,6 +156,67 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             e for e in self.opts.get(CONF_WINDOW_SENSORS, [])
             if (s := self.hass.states.get(e)) and s.state == STATE_ON
         ]
+
+    # -------------------------------------------------------- prévisions
+    async def _async_refresh_forecast(self, now: datetime) -> None:
+        """Lit la température maximale prévue aujourd'hui, au plus toutes les 30 min.
+
+        Le résultat est mis en cache : ``_evaluate`` reste synchrone, et une
+        prévision momentanément illisible conserve la dernière valeur du jour.
+        """
+        weather = self.opts.get(CONF_WEATHER)
+        today = now.date()
+        if not weather or self._forecast_date not in (None, today):
+            # Option retirée ou nouvelle journée : l'ancienne prévision ne s'applique plus.
+            self._forecast_max = None
+            self._forecast_date = None
+            self._forecast_fetched = None
+        if not weather:
+            return
+        if self._forecast_fetched and now - self._forecast_fetched < timedelta(
+            minutes=FORECAST_REFRESH
+        ):
+            return
+        self._forecast_fetched = now
+        try:
+            response = await self.hass.services.async_call(
+                "weather", "get_forecasts",
+                {"entity_id": weather, "type": "daily"},
+                blocking=True, return_response=True,
+            )
+        except (HomeAssistantError, ValueError) as err:
+            self._forecast_problem(weather, f"prévisions indisponibles ({err})")
+            return
+        value = None
+        for item in ((response or {}).get(weather) or {}).get("forecast") or []:
+            when = dt_util.parse_datetime(str(item.get("datetime", "")))
+            if when is None or dt_util.as_local(when).date() != today:
+                continue
+            try:
+                value = float(item.get("temperature"))
+            except (TypeError, ValueError):
+                value = None
+            break
+        if value is None or not isfinite(value):
+            self._forecast_problem(weather, "aucune température maximale prévue aujourd'hui")
+            return
+        if self._sensor_problems.pop(weather, None) is not None:
+            _LOGGER.info("%s : prévisions de %s à nouveau utilisables", self.entry.title, weather)
+        if value != self._forecast_max:
+            _LOGGER.debug(
+                "%s : température maximale prévue aujourd'hui %s °C (%s)",
+                self.entry.title, value, weather,
+            )
+        self._forecast_max = value
+        self._forecast_date = today
+
+    def _forecast_problem(self, weather: str, problem: str) -> None:
+        if self._sensor_problems.get(weather) != problem:
+            _LOGGER.warning(
+                "%s : %s pour %s ; dernière prévision du jour conservée (%s °C)",
+                self.entry.title, problem, weather, self._forecast_max,
+            )
+            self._sensor_problems[weather] = problem
 
     # ------------------------------------------------------------ règles
     def _evaluate(self) -> tuple[int | None, str, str]:
@@ -240,41 +307,46 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             self._heat = False
             return 0, RULE_NIGHT, reason
 
-        # --- Chaleur : fermeture partielle si le soleil tape sur la façade
-        temp = self._float(o.get(CONF_TEMP_SENSOR))
+        # --- Chaleur : fermeture partielle si le soleil tape sur la façade.
+        # Une journée chaude prévue ferme les volets dès que le soleil atteint
+        # la façade, avant que la chaleur ne s'accumule dans la pièce.
+        fmax = self._forecast_max
+        # Hystérésis : une prévision révisée légèrement à la baisse ne rouvre pas.
+        if fmax is None:
+            self._heat = False
+        elif self._heat:
+            self._heat = fmax >= o[CONF_HEAT_THRESHOLD] - HEAT_HYSTERESIS
+        else:
+            self._heat = fmax >= o[CONF_HEAT_THRESHOLD]
         sun = self.hass.states.get("sun.sun")
-        if temp is not None and sun is not None:
+        if self._heat and sun is not None:
             # L'azimut indique la direction du soleil ; l'élévation détermine sa hauteur.
             az = float(sun.attributes.get("azimuth", 0))
             el = float(sun.attributes.get("elevation", -90))
             lo, hi = o[CONF_AZIMUTH_MIN], o[CONF_AZIMUTH_MAX]
             # La seconde forme gère une plage qui traverse 0°/360°.
             facing = (lo <= az <= hi) if lo <= hi else (az >= lo or az <= hi)
-            # Le mode chaleur exige simultanément une température haute, une
-            # direction solaire dans la plage de la façade et une élévation suffisante.
+            # Le soleil doit être dans la plage de la façade et assez haut.
             sunny = facing and el >= o[CONF_MIN_ELEVATION]
-            # Hystérésis : désactivation à une température plus basse que l'allumage.
-            if self._heat:
-                self._heat = temp >= o[CONF_HEAT_THRESHOLD] - HEAT_HYSTERESIS
-            else:
-                self._heat = temp >= o[CONF_HEAT_THRESHOLD]
             _LOGGER.debug(
-                "%s : température=%s °C, seuil chaleur=%s °C, chaleur active=%s, "
+                "%s : max prévu=%s °C, seuil=%s °C, journée chaude=%s, "
                 "azimut=%s°, élévation=%s°, façade ensoleillée=%s",
-                self.entry.title, temp, o[CONF_HEAT_THRESHOLD], self._heat,
+                self.entry.title, fmax, o[CONF_HEAT_THRESHOLD], self._heat,
                 az, el, sunny,
             )
             # Cette position remplace la position jour normale (100 %) uniquement
-            # lorsque toutes les conditions thermiques ci-dessus sont réunies.
-            if self._heat and sunny:
+            # lorsque toutes les conditions ci-dessus sont réunies.
+            if sunny:
                 return (
                     int(o[CONF_HEAT_POSITION]), RULE_HEAT,
-                    f"{temp:.1f} °C, soleil sur la façade (az {az:.0f}°, élév. {el:.0f}°)",
+                    f"journée chaude prévue (max {fmax:.0f} °C), "
+                    f"soleil sur la façade (az {az:.0f}°, élév. {el:.0f}°)",
                 )
         else:
             _LOGGER.debug(
-                "%s : règle chaleur non évaluée (température=%s, sun.sun présent=%s)",
-                self.entry.title, temp, sun is not None,
+                "%s : pas de protection chaleur (max prévu=%s °C, seuil=%s °C, "
+                "sun.sun présent=%s)",
+                self.entry.title, fmax, o[CONF_HEAT_THRESHOLD], sun is not None,
             )
         # Aucun déclenchement thermique : les volets suivent la règle normale du jour.
         return 100, RULE_DAY, reason
@@ -286,8 +358,9 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         if not self.enabled:
             _LOGGER.debug("%s : automatisme en pause, aucun ordre", self.entry.title)
             return {"target": None, "rule": RULE_PAUSED, "reason": "automatisme en pause",
-                    "blocked_by": []}
+                    "blocked_by": [], "forecast_max": self._forecast_max}
 
+        await self._async_refresh_forecast(dt_util.now())
         # 1. Calcul de la position idéale selon les règles de l'intégration.
         target, rule, reason = self._evaluate()
         # 2. Vérification des protections physiques avant chaque fermeture.
@@ -303,7 +376,10 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         )
         if target is not None:
             await self._apply(target, blocked_by)
-        return {"target": target, "rule": rule, "reason": reason, "blocked_by": blocked_by}
+        return {
+            "target": target, "rule": rule, "reason": reason, "blocked_by": blocked_by,
+            "forecast_max": self._forecast_max,
+        }
 
     async def _apply(self, target: int, windows_open: list[str]) -> None:
         """Applique la cible à chaque volet, après les protections de sécurité."""
