@@ -1,0 +1,222 @@
+"""Panneau de gestion dans l'interface Home Assistant et son API WebSocket."""
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.components import frontend, panel_custom, websocket_api
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.storage import Store
+from homeassistant.loader import async_get_integration
+
+from .config_flow import _options_schema
+from .const import (
+    CONF_SHOW_IN_SIDEBAR,
+    DOMAIN,
+    PANEL_COMPONENT,
+    PANEL_ICON,
+    PANEL_STATIC_URL,
+    PANEL_TITLE,
+    PANEL_URL,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+DATA_PANEL = f"{DOMAIN}_panel"
+STORAGE_VERSION = 1
+STORAGE_KEY = f"{DOMAIN}.panel"
+
+
+@dataclass
+class PanelState:
+    """Préférences globales du panneau, partagées par tous les groupes."""
+
+    store: Store
+    show_in_sidebar: bool
+    module_url: str
+    registered: bool = False
+
+
+async def async_setup_panel(hass: HomeAssistant) -> None:
+    """Prépare les fichiers du panneau et l'API ; appelé une seule fois."""
+    await hass.http.async_register_static_paths(
+        [
+            StaticPathConfig(
+                PANEL_STATIC_URL, str(Path(__file__).parent / "frontend"), False
+            )
+        ]
+    )
+    store: Store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+    stored = await store.async_load() or {}
+    # Le numéro de version force le navigateur à recharger le script après une mise à jour.
+    version = (await async_get_integration(hass, DOMAIN)).version
+    hass.data[DATA_PANEL] = PanelState(
+        store=store,
+        show_in_sidebar=stored.get(CONF_SHOW_IN_SIDEBAR, True),
+        module_url=f"{PANEL_STATIC_URL}/cover-manager-panel.js?v={version}",
+    )
+
+    for command in (
+        ws_get_settings,
+        ws_set_settings,
+        ws_list_entries,
+        ws_update_entry,
+        ws_reapply,
+    ):
+        websocket_api.async_register_command(hass, command)
+
+
+async def async_register_panel(hass: HomeAssistant) -> None:
+    """Enregistre le panneau ; le raccourci du menu dépend des préférences.
+
+    Sans titre, Home Assistant n'affiche pas le panneau dans le menu latéral,
+    mais il reste accessible depuis la page de l'appareil (lien « Visiter »).
+    """
+    state: PanelState = hass.data[DATA_PANEL]
+    if state.registered:
+        frontend.async_remove_panel(hass, PANEL_URL, warn_if_unknown=False)
+    await panel_custom.async_register_panel(
+        hass,
+        frontend_url_path=PANEL_URL,
+        webcomponent_name=PANEL_COMPONENT,
+        sidebar_title=PANEL_TITLE if state.show_in_sidebar else None,
+        sidebar_icon=PANEL_ICON if state.show_in_sidebar else None,
+        module_url=state.module_url,
+        require_admin=True,
+        config={"domain": DOMAIN},
+    )
+    state.registered = True
+
+
+async def async_ensure_panel(hass: HomeAssistant) -> None:
+    """Enregistre le panneau s'il ne l'est pas encore (premier groupe chargé)."""
+    if not hass.data[DATA_PANEL].registered:
+        await async_register_panel(hass)
+
+
+@callback
+def async_unregister_panel(hass: HomeAssistant) -> None:
+    """Retire le panneau lorsque le dernier groupe est supprimé."""
+    state: PanelState | None = hass.data.get(DATA_PANEL)
+    if state and state.registered:
+        frontend.async_remove_panel(hass, PANEL_URL, warn_if_unknown=False)
+        state.registered = False
+
+
+# ---------------------------------------------------------------- WebSocket
+def _loaded_entry(hass: HomeAssistant, connection, msg) -> Any | None:
+    """Retourne l'entrée demandée si elle appartient à l'intégration et est chargée."""
+    entry = hass.config_entries.async_get_entry(msg["entry_id"])
+    if entry is None or entry.domain != DOMAIN:
+        connection.send_error(msg["id"], "not_found", "Groupe introuvable")
+        return None
+    if entry.state is not ConfigEntryState.LOADED:
+        connection.send_error(msg["id"], "not_loaded", "Groupe non chargé")
+        return None
+    return entry
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/settings"})
+@websocket_api.require_admin
+@callback
+def ws_get_settings(hass: HomeAssistant, connection, msg) -> None:
+    state: PanelState = hass.data[DATA_PANEL]
+    connection.send_result(msg["id"], {CONF_SHOW_IN_SIDEBAR: state.show_in_sidebar})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/settings/update",
+        vol.Required(CONF_SHOW_IN_SIDEBAR): bool,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_set_settings(hass: HomeAssistant, connection, msg) -> None:
+    state: PanelState = hass.data[DATA_PANEL]
+    state.show_in_sidebar = msg[CONF_SHOW_IN_SIDEBAR]
+    await state.store.async_save({CONF_SHOW_IN_SIDEBAR: state.show_in_sidebar})
+    await async_register_panel(hass)
+    _LOGGER.info(
+        "Raccourci du panneau %s du menu latéral",
+        "ajouté au" if state.show_in_sidebar else "retiré",
+    )
+    connection.send_result(msg["id"], {CONF_SHOW_IN_SIDEBAR: state.show_in_sidebar})
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/entries"})
+@websocket_api.require_admin
+@callback
+def ws_list_entries(hass: HomeAssistant, connection, msg) -> None:
+    registry = er.async_get(hass)
+    result = []
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        loaded = entry.state is ConfigEntryState.LOADED
+        result.append(
+            {
+                "entry_id": entry.entry_id,
+                "title": entry.title,
+                "state": entry.state.value,
+                "options": entry.runtime_data.opts if loaded else {
+                    **entry.data, **entry.options
+                },
+                "switch_entity": registry.async_get_entity_id(
+                    "switch", DOMAIN, f"{entry.entry_id}_enabled"
+                ),
+                "sensor_entity": registry.async_get_entity_id(
+                    "sensor", DOMAIN, f"{entry.entry_id}_rule"
+                ),
+            }
+        )
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/entries/update",
+        vol.Required("entry_id"): str,
+        vol.Optional("title"): vol.All(str, vol.Strip, vol.Length(min=1)),
+        vol.Required("options"): dict,
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_update_entry(hass: HomeAssistant, connection, msg) -> None:
+    entry = hass.config_entries.async_get_entry(msg["entry_id"])
+    if entry is None or entry.domain != DOMAIN:
+        connection.send_error(msg["id"], "not_found", "Groupe introuvable")
+        return
+    current = {**entry.data, **entry.options}
+    try:
+        # Même validation que le formulaire d'options natif.
+        options = _options_schema(current)(msg["options"])
+    except vol.Invalid as err:
+        connection.send_error(msg["id"], "invalid_format", str(err))
+        return
+    # La mise à jour déclenche le rechargement de l'entrée (écouteur d'options).
+    hass.config_entries.async_update_entry(
+        entry, title=msg.get("title", entry.title), options=options
+    )
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/reapply", vol.Required("entry_id"): str}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_reapply(hass: HomeAssistant, connection, msg) -> None:
+    """Oublie les cibles mémorisées et renvoie immédiatement la cible courante."""
+    if (entry := _loaded_entry(hass, connection, msg)) is None:
+        return
+    coordinator = entry.runtime_data
+    coordinator.reset_applied()
+    await coordinator.async_refresh()
+    connection.send_result(msg["id"])

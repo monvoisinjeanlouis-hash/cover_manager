@@ -7,7 +7,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, RULE_DAY, RULE_HEAT, RULE_NIGHT, RULE_PAUSED, RULE_WAITING
+from .const import DOMAIN, PANEL_URL, RULE_DAY, RULE_HEAT, RULE_NIGHT, RULE_PAUSED, RULE_WAITING
 from .coordinator import CoverManagerConfigEntry, CoverManagerCoordinator
 
 
@@ -34,6 +34,7 @@ class RuleSensor(CoordinatorEntity[CoverManagerCoordinator], SensorEntity):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)}, name=entry.title,
             manufacturer="Cover_Manager",
+            configuration_url=f"homeassistant://{PANEL_URL}",
         )
 
     @property

@@ -9,7 +9,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import DOMAIN
+from .const import DOMAIN, PANEL_URL
 from .coordinator import CoverManagerConfigEntry, CoverManagerCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -36,6 +36,7 @@ class CoverManagerSwitch(RestoreEntity, SwitchEntity):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)}, name=entry.title,
             manufacturer="Cover_Manager",
+            configuration_url=f"homeassistant://{PANEL_URL}",
         )
 
     @property

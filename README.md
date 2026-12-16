@@ -13,6 +13,7 @@ Cover_Manager est une intégration personnalisée [Home Assistant](https://www.h
 - Blocage de toute fermeture tant qu'une porte ou une fenêtre configurée est ouverte.
 - Interrupteur pour mettre temporairement l'automatisme en pause.
 - Capteur indiquant la règle active, la position cible et la raison de la décision.
+- Panneau de gestion dans l'interface, avec un raccourci facultatif dans le menu latéral.
 
 ## Installation
 
@@ -35,6 +36,20 @@ Cover_Manager est une intégration personnalisée [Home Assistant](https://www.h
 2. Recherchez **Cover_Manager**.
 3. Saisissez un nom pour le groupe et sélectionnez les volets à piloter.
 4. Ouvrez ensuite **Configurer** pour ajuster les options.
+
+### Panneau de gestion
+
+Cover_Manager ajoute une page **Gestion des volets** (`/cover-manager`), réservée aux administrateurs. Elle permet de :
+
+- voir pour chaque groupe la règle active, la position cible, la raison de la décision, les ouvertures qui bloquent une fermeture et la position de chaque volet ;
+- mettre l'automatisme en pause ou le réactiver ;
+- **Réappliquer** : oublier les cibles mémorisées et renvoyer la cible courante, y compris aux volets déplacés à la main ;
+- modifier toutes les options d'un groupe, et son nom, sans passer par le formulaire natif ;
+- ajouter un nouveau groupe.
+
+La case **Raccourci dans le menu**, en haut de la page, ajoute ou retire l'entrée **Volets** du menu latéral de Home Assistant. Ce réglage est commun à tous les groupes et conservé après un redémarrage ; le raccourci est affiché par défaut. Sans raccourci, la page reste accessible depuis la fiche de l'appareil (bouton **Visiter**) ou à l'adresse `/cover-manager`.
+
+Après une mise à jour de l'intégration, rechargez la page du navigateur si l'ancienne version du panneau reste affichée.
 
 ### Options disponibles
 

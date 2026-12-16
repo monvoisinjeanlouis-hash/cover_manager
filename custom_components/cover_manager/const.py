@@ -41,3 +41,11 @@ RULE_WAITING = "waiting"
 RULE_NIGHT = "night"
 RULE_DAY = "day"
 RULE_HEAT = "heat"
+
+# Panneau de gestion dans l'interface Home Assistant.
+CONF_SHOW_IN_SIDEBAR = "show_in_sidebar"
+PANEL_URL = "cover-manager"
+PANEL_COMPONENT = "cover-manager-panel"
+PANEL_TITLE = "Volets"
+PANEL_ICON = "mdi:window-shutter-cog"
+PANEL_STATIC_URL = "/cover_manager_static"
