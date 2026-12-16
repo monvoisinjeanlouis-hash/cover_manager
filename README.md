@@ -7,6 +7,7 @@ Cover_Manager est une intégration personnalisée [Home Assistant](https://www.h
 - Sélection de plusieurs entités `cover` dans une seule configuration.
 - Horaires d'ouverture et de fermeture différents en semaine et le week-end.
 - Passage automatique en mode jour ou nuit selon la luminosité extérieure.
+- Sans capteur de luminosité : ouverture au lever et fermeture au coucher du soleil, avec un décalage réglable en minutes.
 - Délai configurable pour éviter les changements dus à une variation lumineuse passagère.
 - Fermeture partielle anticipée les jours chauds : la température maximale prévue par une entité `weather` déclenche la protection dès l'arrivée du soleil sur la façade, sans attendre que la chaleur s'installe.
 - Hystérésis sur la prévision pour éviter les allers-retours quand elle est révisée autour du seuil.
@@ -46,7 +47,9 @@ Cover_Manager est une intégration personnalisée [Home Assistant](https://www.h
 
 Cover_Manager ajoute une page **Gestion des volets** (`/cover-manager`), réservée aux administrateurs. Elle permet de :
 
-- voir pour chaque groupe la règle active, la position cible, la raison de la décision, les ouvertures qui bloquent une fermeture et la position de chaque volet ;
+- voir pour chaque groupe la règle active, la position cible, la raison de la décision et depuis quand elle s'applique, ainsi que les ouvertures qui bloquent une fermeture ;
+- comprendre la décision grâce à trois indicateurs : la **plage horaire du jour** (heures effectives, ajustées au lever et au coucher du soleil le cas échéant), l'état **jour / nuit** (luminosité mesurée comparée aux seuils et changement en cours de confirmation, avec son heure prévue) et la **protection chaleur** (maximum prévu comparé au seuil, position du soleil par rapport à la façade) ;
+- voir pour chaque volet sa position et sa situation par rapport à la cible : à la cible, ordre envoyé, en mouvement, déplacé à la main, fermeture bloquée, indisponible, position non gérée… Survolez l'étiquette pour une explication ;
 - mettre l'automatisme en pause ou le réactiver ;
 - **Réappliquer** : oublier les cibles mémorisées et renvoyer la cible courante, y compris aux volets déplacés à la main ;
 - modifier toutes les options d'un groupe, et son nom, sans passer par le formulaire natif ;
@@ -68,6 +71,8 @@ Après une mise à jour de l'intégration, rechargez la page du navigateur si l'
 | Seuil d'ouverture | Luminosité minimale pour passer en mode jour |
 | Seuil de fermeture | Luminosité sous laquelle passer en mode nuit |
 | Délai de confirmation | Durée pendant laquelle la condition doit rester vraie |
+| Suivre le lever et le coucher du soleil | Sans capteur de luminosité, ouvre au lever et ferme au coucher du soleil (désactivé par défaut) |
+| Décalage après le lever / le coucher | Minutes ajoutées à l'heure du lever ou du coucher, de `-240` à `240` ; une valeur négative avance l'action (`0` par défaut) |
 | Prévisions météo | Entité `weather` fournissant des prévisions quotidiennes ; sans elle, la règle chaleur est désactivée |
 | Seuil de journée chaude | Température maximale prévue à partir de laquelle la journée est considérée chaude (`28 °C` par défaut) |
 | Position en cas de chaleur | Pourcentage d'ouverture demandé, par exemple `30 %` |
@@ -94,7 +99,7 @@ La position cible n'est envoyée que lorsqu'elle change par rapport à la derni�
 ```mermaid
 flowchart TD
     A{"Automatisme actif ?"} -- Non --> P["Pause : aucune cible, aucun ordre"]
-    A -- Oui --> B{"Dans la plage horaire ?"}
+    A -- Oui --> B{"Dans la plage horaire ?<br>(resserrée au lever/coucher du soleil si l'option est active sans capteur)"}
     B -- Non --> N["Nuit : cible 0 %"]
     B -- Oui --> C{"État actuel ?"}
     C -- "Non initialisé" --> S{"Capteur de luminosité configuré ?"}
@@ -122,6 +127,16 @@ flowchart TD
 Le samedi et le dimanche, les horaires de week-end remplacent individuellement les horaires habituels lorsqu'ils sont renseignés. L'heure d'ouverture est incluse dans la plage, l'heure de fermeture en est exclue. La plage doit commencer et finir le même jour.
 
 Les seuils de luminosité sont stricts : à égalité, la transition correspondante ne se déclenche pas. Sans capteur de luminosité configuré, le passage de nuit à jour est immédiat dans la plage horaire.
+
+#### Lever et coucher du soleil (sans capteur de luminosité)
+
+Si vous n'avez pas de capteur de luminosité extérieure, activez **Suivre le lever et le coucher du soleil**. Les heures sont calculées chaque jour à partir de la position de votre domicile configurée dans Home Assistant.
+
+- Les volets s'ouvrent au **lever du soleil + décalage** et se ferment au **coucher du soleil + décalage**. Un décalage positif retarde l'action, un décalage négatif l'avance : par exemple `-30` au coucher ferme les volets 30 minutes avant le coucher du soleil.
+- La plage horaire reste une borne : les volets ne s'ouvrent jamais avant l'**heure d'ouverture** et se ferment au plus tard à l'**heure de fermeture**. Pour suivre uniquement le soleil, réglez une plage large, par exemple `00:00` à `23:59`.
+- L'heure effective est donc la plus tardive des deux pour l'ouverture et la plus précoce des deux pour la fermeture. La raison du capteur **Règle active** indique la plage effective, par exemple `hors plage horaire (08:12–17:05, lever du soleil, coucher du soleil)`.
+- Un décalage qui ferait sortir l'heure de la journée est ramené à minuit. Les jours sans lever ou sans coucher du soleil (régions polaires), seule la plage horaire s'applique.
+- Lorsqu'un capteur de luminosité est configuré, il reste prioritaire et cette option est ignorée.
 
 Si un capteur est configuré mais absent, indisponible, inconnu ou fournit une valeur non numérique ou non finie, l'état jour/nuit déjà établi est conservé dans la plage horaire et les délais de confirmation sont remis à zéro.
 
@@ -187,6 +202,8 @@ Pour ces exemples, supposons que l'automatisme est actif et que les réglages so
 | Après redémarrage à 18:00, le capteur indique 150 lx | Aucun ordre pendant 10 minutes, puis passage en **nuit**, cible `0 %`. |
 | En état jour, le capteur de luminosité devient indisponible | Maintien en **jour** dans la plage horaire ; tout délai de confirmation de nuit en cours est annulé. |
 | Aucun capteur de luminosité n'est configuré et il est 09:00 | Passage immédiat en **jour** selon les horaires, sauf si la règle chaleur s'applique. |
+| Sans capteur, avec le suivi du soleil et un décalage de `-30` au coucher ; le soleil se couche à 17:10 | Passage en **nuit** à 16:40, cible `0 %`. |
+| Sans capteur, avec le suivi du soleil ; en été, le soleil se lève à 06:00 | Ouverture à 08:00, l'heure d'ouverture configurée restant la borne. |
 
 ## Entités créées
 
@@ -200,10 +217,16 @@ Le capteur expose les attributs suivants :
 - `position_cible` : position demandée, de `0` à `100`, ou `null` en pause ou en attente au démarrage ;
 - `raison` : explication lisible de la règle courante ;
 - `fermeture_bloquee_par` : liste des capteurs d'ouverture actuellement ouverts, susceptibles de bloquer une fermeture ;
-- `temperature_max_prevue` : température maximale prévue aujourd'hui, ou `null` sans entité météo ou sans prévision disponible.
+- `temperature_max_prevue` : température maximale prévue aujourd'hui, ou `null` sans entité météo ou sans prévision disponible ;
+- `regle_depuis` : date et heure du dernier changement de règle ou de cible ;
+- `details` : facteurs de la décision (`plage_horaire`, `jour`, `luminosite`, `confirmation`, `chaleur`), vide en pause ;
+- `volets` : pour chaque volet, sa position, la dernière cible mémorisée (`cible_memorisee`) et son `statut` (`a_la_cible`, `ordre_envoye`, `en_mouvement`, `deplace_manuellement`, `fermeture_bloquee`, `indisponible`, `sans_ordre`, `position_non_geree`, `non_verifiable`, `en_attente`).
+
+Les attributs `regle_depuis`, `details` et `volets` servent au diagnostic en direct et ne sont pas enregistrés dans l'historique.
 
 ## Dépannage
 
+- Ouvrez la page **Gestion des volets** : les indicateurs et l'étiquette de chaque volet expliquent la dernière décision.
 - Vérifiez que le capteur de luminosité utilise des états numériques et que l'entité météo fournit des prévisions quotidiennes (attribut `temperature_max_prevue` du capteur **Règle active**).
 - Si les volets ne bougent pas après un redémarrage, vérifiez que le capteur de luminosité configuré est disponible, puis attendez le délai de confirmation avec une luminosité supérieure au seuil d'ouverture ou inférieure au seuil de fermeture. Entre les seuils, ils conservent leur position. Le capteur **Règle active** indique `waiting` et la raison de l'attente.
 - Vérifiez que les entités `cover` prennent en charge l'ouverture/fermeture ou la position.
@@ -220,4 +243,4 @@ logger:
 
 ## Compatibilité
 
-Cette intégration utilise uniquement les services et entités standards de Home Assistant. La règle chaleur nécessite l'entité `sun.sun` pour le calcul de l'exposition solaire et une entité `weather` fournissant des prévisions quotidiennes.
+Cette intégration utilise uniquement les services et entités standards de Home Assistant. La règle chaleur nécessite l'entité `sun.sun` pour le calcul de l'exposition solaire et une entité `weather` fournissant des prévisions quotidiennes. Le suivi du lever et du coucher du soleil utilise la latitude et la longitude configurées dans Home Assistant.

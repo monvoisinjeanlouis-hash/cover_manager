@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from math import isfinite
 from typing import TypeAlias, TypedDict
 
@@ -12,11 +12,15 @@ from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.sun import get_astral_event_date
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .const import *  # noqa: F403
 from .const import DEFAULTS, DOMAIN, FORECAST_REFRESH, HEAT_HYSTERESIS
+
+# Un ordre envoyé récemment explique qu'un volet ne soit pas encore à la cible.
+ORDER_GRACE = timedelta(minutes=2)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -29,6 +33,9 @@ class CoordinatorData(TypedDict):
     reason: str
     blocked_by: list[str]
     forecast_max: float | None
+    since: str | None
+    details: dict
+    covers: list[dict]
 
 
 CoverManagerConfigEntry: TypeAlias = ConfigEntry["CoverManagerCoordinator"]
@@ -53,6 +60,9 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._heat = False
         self._since: dict[str, datetime] = {}  # Début des périodes de condition soutenue.
         self._applied: dict[str, int] = {}  # Dernière cible demandée à chaque volet.
+        self._sent: dict[str, datetime] = {}  # Heure du dernier ordre envoyé à chaque volet.
+        self._diag: dict = {}  # Détails de la dernière évaluation, pour comprendre la décision.
+        self._rule_since: datetime | None = None  # Début de la règle et de la cible actuelles.
         self._sensor_problems: dict[str, str] = {}
         # Température maximale prévue aujourd'hui, pour anticiper une journée chaude.
         self._forecast_max: float | None = None
@@ -71,6 +81,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
     def reset_applied(self) -> None:
         self._applied.clear()
+        self._sent.clear()
 
     # --------------------------------------------------------- listeners
     @callback
@@ -157,6 +168,23 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             if (s := self.hass.states.get(e)) and s.state == STATE_ON
         ]
 
+    def _sun_time(self, event: str, offset: float, now: datetime) -> time | None:
+        """Heure locale du lever ou du coucher du soleil du jour, décalée de `offset` minutes.
+
+        Retourne None si l'événement n'a pas lieu aujourd'hui (nuit ou jour
+        polaire). Un décalage qui sort de la journée est borné à minuit pour
+        que la plage reste comprise dans la journée.
+        """
+        when = get_astral_event_date(self.hass, event, now.date())
+        if when is None:
+            return None
+        local = dt_util.as_local(when + timedelta(minutes=offset))
+        if local.date() < now.date():
+            return time.min
+        if local.date() > now.date():
+            return time.max
+        return local.time().replace(microsecond=0)
+
     # -------------------------------------------------------- prévisions
     async def _async_refresh_forecast(self, now: datetime) -> None:
         """Lit la température maximale prévue aujourd'hui, au plus toutes les 30 min.
@@ -235,16 +263,54 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         open_s = (o.get(CONF_OPEN_TIME_WE) if weekend else None) or o[CONF_OPEN_TIME]
         close_s = (o.get(CONF_CLOSE_TIME_WE) if weekend else None) or o[CONF_CLOSE_TIME]
         open_t, close_t = dt_util.parse_time(open_s), dt_util.parse_time(close_s)
+        lux_sensor = o.get(CONF_LUX_SENSOR)
+
+        # Sans capteur de luminosité, le lever et le coucher du soleil (décalés)
+        # resserrent la plage horaire : on ouvre au plus tard des deux heures
+        # d'ouverture et on ferme au plus tôt des deux heures de fermeture.
+        sun_note = ""
+        if o.get(CONF_SUN_MODE) and not lux_sensor:
+            sunrise = self._sun_time("sunrise", o[CONF_SUNRISE_OFFSET], now)
+            sunset = self._sun_time("sunset", o[CONF_SUNSET_OFFSET], now)
+            _LOGGER.debug(
+                "%s : lever décalé=%s, coucher décalé=%s (décalages %s/%s min)",
+                self.entry.title, sunrise, sunset,
+                o[CONF_SUNRISE_OFFSET], o[CONF_SUNSET_OFFSET],
+            )
+            if sunrise is not None and sunrise > open_t:
+                open_t = sunrise
+                sun_note = ", lever du soleil"
+            if sunset is not None and sunset < close_t:
+                close_t = sunset
+                sun_note += ", coucher du soleil"
         in_window = open_t <= now.time() < close_t
+        span = f"{open_t:%H:%M}–{close_t:%H:%M}{sun_note}"
+        self._diag = {
+            "plage_horaire": {
+                "ouverture": f"{open_t:%H:%M}",
+                "fermeture": f"{close_t:%H:%M}",
+                "week_end": weekend,
+                "dans_la_plage": in_window,
+                "ouverture_soleil": "lever" in sun_note,
+                "fermeture_soleil": "coucher" in sun_note,
+            },
+            "luminosite": None,
+            "chaleur": None,
+        }
 
         # La lumière confirme les transitions jour/nuit après le délai configuré.
-        lux_sensor = o.get(CONF_LUX_SENSOR)
         lux = self._float(lux_sensor)
         delay = o[CONF_LUX_DELAY]
+        if lux_sensor:
+            self._diag["luminosite"] = {
+                "capteur": lux_sensor, "valeur": lux,
+                "seuil_ouverture": o[CONF_LUX_OPEN], "seuil_fermeture": o[CONF_LUX_CLOSE],
+                "delai": delay,
+            }
         _LOGGER.debug(
-            "%s : évaluation horaire=%s–%s, dans la plage=%s, "
+            "%s : évaluation horaire=%s, dans la plage=%s, "
             "jour précédent=%s, luminosité=%s lx, seuils=%s/%s lx, délai=%s min",
-            self.entry.title, open_s, close_s, in_window, self._day, lux,
+            self.entry.title, span, in_window, self._day, lux,
             o[CONF_LUX_OPEN], o[CONF_LUX_CLOSE], delay,
         )
 
@@ -254,7 +320,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         if not in_window:
             self._day = False
             self._since.clear()
-            reason = f"hors plage horaire ({open_s[:5]}–{close_s[:5]})"
+            reason = f"hors plage horaire ({span})"
         elif lux_sensor and lux is None:
             # Une mesure manquante n'est pas une confirmation de jour ou de nuit.
             self._since.clear()
@@ -319,6 +385,9 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         else:
             self._heat = fmax >= o[CONF_HEAT_THRESHOLD]
         sun = self.hass.states.get("sun.sun")
+        self._diag["chaleur"] = {
+            "max_prevu": fmax, "seuil": o[CONF_HEAT_THRESHOLD], "journee_chaude": self._heat,
+        }
         if self._heat and sun is not None:
             # L'azimut indique la direction du soleil ; l'élévation détermine sa hauteur.
             az = float(sun.attributes.get("azimuth", 0))
@@ -328,6 +397,11 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             facing = (lo <= az <= hi) if lo <= hi else (az >= lo or az <= hi)
             # Le soleil doit être dans la plage de la façade et assez haut.
             sunny = facing and el >= o[CONF_MIN_ELEVATION]
+            self._diag["chaleur"].update(
+                azimut=round(az), elevation=round(el),
+                azimut_min=lo, azimut_max=hi, elevation_min=o[CONF_MIN_ELEVATION],
+                facade_ensoleillee=sunny,
+            )
             _LOGGER.debug(
                 "%s : max prévu=%s °C, seuil=%s °C, journée chaude=%s, "
                 "azimut=%s°, élévation=%s°, façade ensoleillée=%s",
@@ -355,31 +429,110 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
     async def _async_update_data(self) -> CoordinatorData:
         """Exécute une évaluation complète puis retourne son résultat au sensor."""
         # Retourner None comme cible conserve les volets dans leur position actuelle.
+        now = dt_util.now()
         if not self.enabled:
             _LOGGER.debug("%s : automatisme en pause, aucun ordre", self.entry.title)
-            return {"target": None, "rule": RULE_PAUSED, "reason": "automatisme en pause",
-                    "blocked_by": [], "forecast_max": self._forecast_max}
-
-        await self._async_refresh_forecast(dt_util.now())
-        # 1. Calcul de la position idéale selon les règles de l'intégration.
-        target, rule, reason = self._evaluate()
-        # 2. Vérification des protections physiques avant chaque fermeture.
-        blocked_by = self._windows_open()
+            target, rule, reason = None, RULE_PAUSED, "automatisme en pause"
+            blocked_by: list[str] = []
+            self._diag = {}
+        else:
+            await self._async_refresh_forecast(now)
+            # 1. Calcul de la position idéale selon les règles de l'intégration.
+            target, rule, reason = self._evaluate()
+            # 2. Vérification des protections physiques avant chaque fermeture.
+            blocked_by = self._windows_open()
         if not self.data or (self.data["rule"], self.data["target"]) != (rule, target):
-            _LOGGER.info(
-                "%s : règle %s, cible %s %% (%s)",
-                self.entry.title, rule, target, reason,
-            )
+            self._rule_since = now
+            if rule != RULE_PAUSED:
+                _LOGGER.info(
+                    "%s : règle %s, cible %s %% (%s)",
+                    self.entry.title, rule, target, reason,
+                )
+        if rule == RULE_PAUSED:
+            return self._result(target, rule, reason, blocked_by, now)
         _LOGGER.debug(
             "%s : décision règle=%s, cible=%s %%, raison=%s, ouvertures=%s",
             self.entry.title, rule, target, reason, blocked_by,
         )
         if target is not None:
             await self._apply(target, blocked_by)
+        return self._result(target, rule, reason, blocked_by, now)
+
+    def _result(
+        self, target: int | None, rule: str, reason: str, blocked_by: list[str],
+        now: datetime,
+    ) -> CoordinatorData:
+        """Assemble la décision et les détails qui permettent de la comprendre."""
+        details = dict(self._diag)
+        if details:
+            details["jour"] = self._day
+            # Une confirmation lumineuse en cours annonce le prochain changement.
+            delay = timedelta(minutes=self.opts[CONF_LUX_DELAY])
+            for key, label in (("bright", "jour"), ("dark", "nuit")):
+                if (since := self._since.get(key)) is not None and (
+                    details.get("luminosite") is not None
+                ):
+                    details["confirmation"] = {
+                        "vers": label,
+                        "depuis": since.isoformat(),
+                        "echeance": (since + delay).isoformat(),
+                    }
         return {
             "target": target, "rule": rule, "reason": reason, "blocked_by": blocked_by,
             "forecast_max": self._forecast_max,
+            "since": self._rule_since.isoformat() if self._rule_since else None,
+            "details": details,
+            "covers": self._cover_details(target, blocked_by, now),
         }
+
+    def _cover_details(
+        self, target: int | None, windows_open: list[str], now: datetime
+    ) -> list[dict]:
+        """Explique pour chaque volet pourquoi il est, ou n'est pas, à la cible."""
+        result = []
+        for eid in self.covers:
+            st = self.hass.states.get(eid)
+            applied = self._applied.get(eid)
+            item = {"entity_id": eid, "position": None, "cible_memorisee": applied}
+            result.append(item)
+            if st is None or st.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                item["statut"] = "indisponible"
+                continue
+            current = st.attributes.get("current_position")
+            item["position"] = current
+            if st.state in ("opening", "closing"):
+                item["statut"] = "en_mouvement"
+                continue
+            if target is None:
+                item["statut"] = "sans_ordre"
+                continue
+            if current is None:
+                at_target = (target == 0 and st.state == "closed") or (
+                    target == 100 and st.state == "open"
+                )
+                estimated = 0 if st.state == "closed" else 100
+            else:
+                at_target = current == target
+                estimated = current
+            features = st.attributes.get("supported_features", 0)
+            if at_target:
+                item["statut"] = "a_la_cible"
+            elif not features & CoverEntityFeature.SET_POSITION and 0 < target < 100:
+                item["statut"] = "position_non_geree"
+            elif applied == target:
+                sent = self._sent.get(eid)
+                if sent is not None and now - sent < ORDER_GRACE:
+                    item["statut"] = "ordre_envoye"
+                elif current is None and 0 < target < 100:
+                    item["statut"] = "non_verifiable"
+                else:
+                    # Cible déjà demandée mais volet ailleurs : déplacement manuel respecté.
+                    item["statut"] = "deplace_manuellement"
+            elif windows_open and target < estimated:
+                item["statut"] = "fermeture_bloquee"
+            else:
+                item["statut"] = "en_attente"
+        return result
 
     async def _apply(self, target: int, windows_open: list[str]) -> None:
         """Applique la cible à chaque volet, après les protections de sécurité."""
@@ -428,6 +581,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 continue
 
             features = st.attributes.get("supported_features", 0)
+            self._sent[eid] = dt_util.now()
             if features & CoverEntityFeature.SET_POSITION:
                 await self.hass.services.async_call(
                     "cover", "set_cover_position",

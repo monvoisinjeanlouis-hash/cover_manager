@@ -15,6 +15,20 @@ const RULES = {
   heat: { label: "Chaleur", icon: "mdi:thermometer-high", color: "var(--error-color, #db4437)" },
 };
 
+// Situation de chaque volet par rapport à la cible, calculée par le moteur.
+const COVER_STATUS = {
+  a_la_cible: { label: "À la cible", tone: "ok" },
+  ordre_envoye: { label: "Ordre envoyé", tone: "info", hint: "Le volet vient de recevoir la cible et devrait se déplacer." },
+  en_mouvement: { label: "En mouvement", tone: "info" },
+  deplace_manuellement: { label: "Déplacé à la main", tone: "warn", hint: "La cible a déjà été demandée : la position manuelle est respectée jusqu'au prochain changement de règle. « Réappliquer » renvoie la cible." },
+  fermeture_bloquee: { label: "Fermeture bloquée", tone: "error", hint: "Une porte ou une fenêtre configurée est ouverte : la fermeture sera envoyée à sa fermeture." },
+  indisponible: { label: "Indisponible", tone: "error", hint: "Le volet est absent ou indisponible : aucun ordre ne peut lui être envoyé." },
+  sans_ordre: { label: "Aucun ordre", tone: "muted", hint: "Automatisme en pause ou en attente : le volet garde sa position." },
+  position_non_geree: { label: "Position non gérée", tone: "warn", hint: "Ce volet sait seulement s'ouvrir ou se fermer : une position partielle ne peut pas lui être envoyée." },
+  non_verifiable: { label: "Non vérifiable", tone: "muted", hint: "Le volet ne fournit pas sa position : impossible de vérifier une position partielle." },
+  en_attente: { label: "En attente", tone: "muted", hint: "La cible sera envoyée à la prochaine évaluation." },
+};
+
 // Description des champs, regroupés par section ; mêmes clés que les options natives.
 const SECTIONS = [
   {
@@ -31,6 +45,14 @@ const SECTIONS = [
       { key: "close_time", label: "Heure de fermeture", type: "time", required: true },
       { key: "open_time_weekend", label: "Ouverture le week-end", type: "time", hint: "Optionnel" },
       { key: "close_time_weekend", label: "Fermeture le week-end", type: "time", hint: "Optionnel" },
+    ],
+  },
+  {
+    title: "Lever et coucher du soleil",
+    fields: [
+      { key: "sun_mode", label: "Suivre le lever et le coucher du soleil", type: "boolean", hint: "Sans capteur de luminosité" },
+      { key: "sunrise_offset", label: "Décalage après le lever", type: "number", min: -240, max: 240, step: 1, unit: "min (négatif = avant)" },
+      { key: "sunset_offset", label: "Décalage après le coucher", type: "number", min: -240, max: 240, step: 1, unit: "min (négatif = avant)" },
     ],
   },
   {
@@ -277,6 +299,8 @@ class CoverManagerPanel extends HTMLElement {
         return `<label class="field">${label}<input type="text" data-key="${f.key}" value="${esc(v)}" required></label>`;
       case "time":
         return `<label class="field">${label}<input type="time" step="60" data-key="${f.key}" value="${esc((v || "").slice(0, 5))}" ${f.required ? "required" : ""}></label>`;
+      case "boolean":
+        return `<label class="field wide">${label}<span><input type="checkbox" data-key="${f.key}" data-bool ${v ? "checked" : ""}></span></label>`;
       case "number":
         return `<label class="field">${label}<span class="with-unit">
           <input type="number" data-key="${f.key}" data-number min="${f.min}" max="${f.max}" step="${f.step}" value="${esc(v)}">
@@ -320,12 +344,14 @@ class CoverManagerPanel extends HTMLElement {
     const target = sensor?.attributes.position_cible;
     const blocked = sensor?.attributes.fermeture_bloquee_par || [];
     const covers = entry.options.covers || [];
+    const since = sensor?.attributes.regle_depuis;
+    const coverInfo = Object.fromEntries((sensor?.attributes.volets || []).map((c) => [c.entity_id, c]));
     box.innerHTML = `
       <div class="status-head">
         <ha-icon icon="${rule.icon}" style="color:${rule.color}"></ha-icon>
         <div class="status-text">
           <div class="rule">${esc(rule.label)}${target != null ? ` · cible ${esc(target)} %` : ""}</div>
-          <div class="muted">${esc(sensor?.attributes.raison || "")}</div>
+          <div class="muted">${esc(sensor?.attributes.raison || "")}${since ? ` · depuis ${esc(this._time(since))}` : ""}</div>
         </div>
         <label class="switch" title="Automatisme actif">
           <span>Automatisme</span>
@@ -334,17 +360,104 @@ class CoverManagerPanel extends HTMLElement {
         <button class="secondary" id="reapply" title="Oublie les cibles mémorisées et renvoie la cible courante, même aux volets déplacés à la main">Réappliquer</button>
       </div>
       ${blocked.length ? `<div class="banner">Fermeture bloquée par : ${blocked.map((id) => esc(this._name(id))).join(", ")}</div>` : ""}
+      ${this._why(sensor?.attributes.details || {}, entry.options)}
+      <h3>Volets</h3>
       <div class="covers">
         ${covers.map((id) => {
           const s = this._hass.states[id];
           const pos = s?.attributes.current_position;
-          return `<div class="cover"><ha-icon icon="mdi:window-shutter${s?.state === "open" ? "-open" : ""}"></ha-icon>
-            <span class="cover-name">${esc(this._name(id))}</span>
+          const info = coverInfo[id];
+          const st = COVER_STATUS[info?.statut];
+          return `<div class="cover" ${st?.hint ? `title="${esc(st.hint)}"` : ""}>
+            <ha-icon icon="mdi:window-shutter${s?.state === "open" ? "-open" : ""}"></ha-icon>
+            <div class="cover-text">
+              <div class="cover-name">${esc(this._name(id))}</div>
+              ${st ? `<span class="badge ${st.tone}">${esc(st.label)}</span>` : ""}
+              ${info?.cible_memorisee != null && info.statut === "deplace_manuellement" ? `<span class="muted small">cible ${esc(info.cible_memorisee)} %</span>` : ""}
+            </div>
             <span class="muted">${s ? esc(pos != null ? `${pos} %` : s.state) : "introuvable"}</span></div>`;
         }).join("")}
       </div>`;
     box.querySelector("#enabled")?.addEventListener("change", (ev) => this._toggleEnabled(ev.target.checked));
     box.querySelector("#reapply")?.addEventListener("click", () => this._reapply());
+  }
+
+  // Heure locale lisible ; la date n'est ajoutée que si ce n'est pas aujourd'hui.
+  _time(iso) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    const time = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString("fr-FR")} ${time}`;
+  }
+
+  // Les trois facteurs de décision : plage horaire, jour/nuit, chaleur.
+  _why(d, options) {
+    if (!d.plage_horaire) {
+      return `<div class="why"><div class="fact"><div class="fact-title">Décision</div>
+        <div class="muted">Aucune règle évaluée : l'automatisme est en pause.</div></div></div>`;
+    }
+    const tile = (icon, title, value, lines, tone = "") => `
+      <div class="fact ${tone}">
+        <div class="fact-title"><ha-icon icon="${icon}"></ha-icon>${esc(title)}</div>
+        <div class="fact-value">${esc(value)}</div>
+        ${lines.filter(Boolean).map((l) => `<div class="muted small">${esc(l)}</div>`).join("")}
+      </div>`;
+    const yes = (v) => (v ? "oui" : "non");
+
+    // --- Plage horaire du jour
+    const p = d.plage_horaire;
+    const sun = (offset) => `soleil${offset ? ` ${offset > 0 ? "+" : ""}${offset} min` : ""}`;
+    const schedule = tile(
+      "mdi:clock-outline", "Plage horaire aujourd'hui", `${p.ouverture} → ${p.fermeture}`,
+      [
+        `Ouverture : ${p.ouverture_soleil ? `lever du ${sun(options.sunrise_offset)}` : "heure configurée"}`,
+        `Fermeture : ${p.fermeture_soleil ? `coucher du ${sun(options.sunset_offset)}` : "heure configurée"}`,
+        p.week_end ? "Horaires du week-end" : "",
+        p.dans_la_plage ? "Maintenant : dans la plage" : "Maintenant : hors plage → nuit",
+      ],
+      p.dans_la_plage ? "" : "dim",
+    );
+
+    // --- Jour / nuit
+    const l = d.luminosite;
+    const state = d.jour === true ? "Jour" : d.jour === false ? "Nuit" : "Indéterminé";
+    let lines;
+    if (l) {
+      lines = [
+        l.valeur == null ? `Capteur ${this._name(l.capteur)} indisponible` : `Luminosité : ${Math.round(l.valeur)} lx`,
+        `Ouvre au-dessus de ${l.seuil_ouverture} lx, ferme sous ${l.seuil_fermeture} lx (pendant ${l.delai} min)`,
+      ];
+      if (d.confirmation) {
+        lines.push(`Passage en ${d.confirmation.vers} à ${this._time(d.confirmation.echeance)} si la mesure se maintient`);
+      }
+    } else {
+      lines = [options.sun_mode ? "Sans capteur : d'après le lever et le coucher du soleil" : "Sans capteur : d'après les horaires seuls"];
+    }
+    const daynight = tile(d.jour ? "mdi:white-balance-sunny" : "mdi:weather-night", "Jour / nuit", state, lines);
+
+    // --- Chaleur
+    const c = d.chaleur;
+    let heat;
+    if (!c) {
+      heat = tile("mdi:thermometer", "Protection chaleur", "Non évaluée", ["Seulement en période de jour"], "dim");
+    } else if (c.max_prevu == null) {
+      heat = tile("mdi:thermometer", "Protection chaleur", "Inactive", [
+        options.weather_entity ? "Aucune prévision du jour disponible" : "Aucune entité météo configurée",
+      ], "dim");
+    } else {
+      const facing = c.azimut != null;
+      heat = tile(
+        "mdi:thermometer", "Protection chaleur",
+        c.journee_chaude ? (c.facade_ensoleillee ? "Active : soleil sur la façade" : "Journée chaude, façade à l'ombre") : "Pas de journée chaude",
+        [
+          `Max prévu ${c.max_prevu} °C (seuil ${c.seuil} °C)`,
+          facing ? `Soleil : azimut ${c.azimut}° (façade ${c.azimut_min}–${c.azimut_max}°), élévation ${c.elevation}° (min ${c.elevation_min}°)` : "",
+          facing ? `Sur la façade : ${yes(c.facade_ensoleillee)}` : "",
+        ],
+        c.journee_chaude && c.facade_ensoleillee ? "hot" : "",
+      );
+    }
+    return `<div class="why">${schedule}${daynight}${heat}</div>`;
   }
 
   _renderMessage() {
@@ -406,7 +519,9 @@ class CoverManagerPanel extends HTMLElement {
     form.querySelectorAll("[data-key]").forEach((input) =>
       input.addEventListener("input", () => {
         const key = input.dataset.key;
-        this._draft[key] = "number" in input.dataset ? (input.value === "" ? "" : Number(input.value)) : input.value;
+        this._draft[key] = "bool" in input.dataset
+          ? input.checked
+          : "number" in input.dataset ? (input.value === "" ? "" : Number(input.value)) : input.value;
         this._markDirty();
       })
     );
@@ -468,9 +583,24 @@ const STYLE = `
   .status-text { flex: 1; min-width: 180px; }
   .rule { font-size: 18px; font-weight: 500; }
   .switch { display: flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
-  .covers { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-top: 12px; }
+  .covers { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin-top: 8px; }
   .cover { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--secondary-background-color); }
-  .cover-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cover-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+  .cover-name { flex-basis: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  h3 { font-size: 14px; font-weight: 500; margin: 16px 0 0; color: var(--secondary-text-color); }
+  .small { font-size: 12px; }
+  .badge { font-size: 12px; padding: 1px 8px; border-radius: 10px; background: rgba(127, 127, 127, .15); }
+  .badge.ok { background: rgba(67, 160, 71, .18); }
+  .badge.info { background: rgba(3, 155, 229, .18); }
+  .badge.warn { background: rgba(255, 166, 0, .22); }
+  .badge.error { background: rgba(219, 68, 55, .2); }
+  .why { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin-top: 12px; }
+  .fact { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--divider-color); display: flex; flex-direction: column; gap: 2px; }
+  .fact.dim { opacity: .7; }
+  .fact.hot { border-color: var(--error-color, #db4437); }
+  .fact-title { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--secondary-text-color); }
+  .fact-title ha-icon { --mdc-icon-size: 16px; }
+  .fact-value { font-size: 16px; font-weight: 500; margin-bottom: 2px; }
   .muted { color: var(--secondary-text-color); font-size: 14px; }
   .banner { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; margin: 12px 0 0; background: rgba(255, 166, 0, .15); }
   #message .banner { margin: 0 0 16px; }

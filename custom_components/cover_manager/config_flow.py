@@ -6,6 +6,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
@@ -50,6 +51,9 @@ def _options_schema(o: dict) -> vol.Schema:
             vol.Optional(CONF_LUX_OPEN, default=d(CONF_LUX_OPEN)): _num(0, 100000, 10, "lx"),
             vol.Optional(CONF_LUX_CLOSE, default=d(CONF_LUX_CLOSE)): _num(0, 100000, 10, "lx"),
             vol.Optional(CONF_LUX_DELAY, default=d(CONF_LUX_DELAY)): _num(0, 120, 1, "min"),
+            vol.Optional(CONF_SUN_MODE, default=d(CONF_SUN_MODE)): BooleanSelector(),
+            vol.Optional(CONF_SUNRISE_OFFSET, default=d(CONF_SUNRISE_OFFSET)): _num(-240, 240, 1, "min"),
+            vol.Optional(CONF_SUNSET_OFFSET, default=d(CONF_SUNSET_OFFSET)): _num(-240, 240, 1, "min"),
             vol.Optional(CONF_WEATHER, description=_suggest(o, CONF_WEATHER)): EntitySelector(
                 EntitySelectorConfig(domain="weather")
             ),

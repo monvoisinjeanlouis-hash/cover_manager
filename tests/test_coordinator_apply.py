@@ -23,6 +23,7 @@ class ApplyTargetTests(unittest.IsolatedAsyncioTestCase):
         self.coordinator = SimpleNamespace(
             covers=[self.cover],
             _applied={},
+            _sent={},
             hass=SimpleNamespace(
                 states=SimpleNamespace(get=Mock(return_value=self.state)),
                 services=self.services,
@@ -172,6 +173,8 @@ class EvaluationLogTests(unittest.IsolatedAsyncioTestCase):
             _apply=AsyncMock(),
             _async_refresh_forecast=AsyncMock(),
             _forecast_max=None,
+            _rule_since=None,
+            _result=Mock(side_effect=lambda target, rule, *_: {"target": target, "rule": rule}),
         )
         with self.assertLogs("custom_components.cover_manager.coordinator", level="INFO") as logs:
             coordinator.data = await CoverManagerCoordinator._async_update_data(coordinator)

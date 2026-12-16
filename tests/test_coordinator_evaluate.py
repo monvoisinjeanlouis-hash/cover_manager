@@ -43,6 +43,9 @@ class DayNightTests(unittest.IsolatedAsyncioTestCase):
             _day=False,
             _heat=False,
             _since={},
+            _sent={},
+            _diag={},
+            _rule_since=None,
             _applied={},
             _sensor_problems={},
             _forecast_max=None,
@@ -52,7 +55,7 @@ class DayNightTests(unittest.IsolatedAsyncioTestCase):
         )
         for name in (
             "_float", "_sustained", "_evaluate", "_apply", "_async_refresh_forecast",
-            "_forecast_problem",
+            "_forecast_problem", "_result", "_cover_details",
         ):
             method = getattr(CoverManagerCoordinator, name)
             setattr(self.coordinator, name, method.__get__(self.coordinator))

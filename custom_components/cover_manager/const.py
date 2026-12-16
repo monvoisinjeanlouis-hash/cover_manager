@@ -11,6 +11,10 @@ CONF_LUX_SENSOR = "lux_sensor"
 CONF_LUX_OPEN = "lux_open"
 CONF_LUX_CLOSE = "lux_close"
 CONF_LUX_DELAY = "lux_delay"
+# Sans capteur de luminosité : jour/nuit d'après le lever et le coucher du soleil.
+CONF_SUN_MODE = "sun_mode"
+CONF_SUNRISE_OFFSET = "sunrise_offset"
+CONF_SUNSET_OFFSET = "sunset_offset"
 CONF_HEAT_THRESHOLD = "heat_threshold"
 CONF_HEAT_POSITION = "heat_position"
 CONF_WEATHER = "weather_entity"
@@ -25,6 +29,9 @@ DEFAULTS = {
     CONF_LUX_OPEN: 500,
     CONF_LUX_CLOSE: 200,
     CONF_LUX_DELAY: 10,
+    CONF_SUN_MODE: False,
+    CONF_SUNRISE_OFFSET: 0,
+    CONF_SUNSET_OFFSET: 0,
     CONF_HEAT_THRESHOLD: 28,
     CONF_HEAT_POSITION: 30,
     CONF_AZIMUTH_MIN: 90,

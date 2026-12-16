@@ -25,6 +25,8 @@ class RuleSensor(CoordinatorEntity[CoverManagerCoordinator], SensorEntity):
     _attr_icon = "mdi:format-list-checks"
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = [RULE_PAUSED, RULE_WAITING, RULE_NIGHT, RULE_DAY, RULE_HEAT]
+    # Détails de diagnostic : utiles en direct, inutiles dans l'historique.
+    _unrecorded_attributes = frozenset({"regle_depuis", "details", "volets"})
 
     def __init__(
         self, coordinator: CoverManagerCoordinator, entry: CoverManagerConfigEntry
@@ -50,4 +52,7 @@ class RuleSensor(CoordinatorEntity[CoverManagerCoordinator], SensorEntity):
             "raison": d.get("reason"),
             "fermeture_bloquee_par": d.get("blocked_by"),
             "temperature_max_prevue": d.get("forecast_max"),
+            "regle_depuis": d.get("since"),
+            "details": d.get("details") or {},
+            "volets": d.get("covers") or [],
         }
