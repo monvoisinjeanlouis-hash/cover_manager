@@ -45,6 +45,9 @@ const SECTIONS = [
   },
   {
     title: "Horaires",
+    description: "Les volets ne peuvent être ouverts qu'entre l'heure d'ouverture et l'heure de fermeture ; en dehors, ils sont fermés. "
+      + "La méthode jour et nuit peut ouvrir plus tard ou fermer plus tôt, jamais au-delà de cette plage. "
+      + "Le samedi et le dimanche, les horaires du week-end remplacent ceux de la semaine s'ils sont renseignés.",
     fields: [
       { key: "open_time", label: "Heure d'ouverture", type: "time", required: true },
       { key: "close_time", label: "Heure de fermeture", type: "time", required: true },
@@ -69,6 +72,10 @@ const SECTIONS = [
   },
   {
     title: "Chaleur et soleil",
+    description: "Si la température maximale prévue aujourd'hui atteint le seuil, les volets se ferment à la position choisie "
+      + "dès que le soleil est dans l'axe de la façade (entre l'azimut min et max) et assez haut (élévation minimale). "
+      + "Ils se rouvrent quand le soleil quitte la façade. Ne s'applique que de jour, et seulement si une entité météo est choisie. "
+      + "Repère d'azimut : 90° est, 180° sud, 270° ouest.",
     fields: [
       { key: "weather_entity", label: "Prévisions météo", type: "entity", domain: "weather" },
       { key: "heat_threshold", label: "Seuil de journée chaude", type: "number", min: 10, max: 45, step: 0.5, unit: "°C max prévu" },
@@ -94,6 +101,7 @@ const DAYNIGHT_MODES = [
   {
     id: "sun", icon: "mdi:weather-sunset", title: "Lever et coucher du soleil",
     text: "Ouvre au lever, ferme au coucher du soleil, sans sortir de la plage horaire.",
+    note: "Heures calculées d'après l'emplacement de la maison (Paramètres > Système > Général), sans entité à choisir.",
   },
   {
     id: "lux", icon: "mdi:brightness-6", title: "Capteur de luminosité",
@@ -399,6 +407,7 @@ class CoverManagerPanel extends HTMLElement {
         ${fields.length ? `
           <div class="mode-settings">
             <h3>Réglages : ${esc(choice.title.toLowerCase())}</h3>
+            ${choice.note ? `<p class="muted small mode-note">${esc(choice.note)}</p>` : ""}
             <div class="grid">${fields.map((f) => this._field(f)).join("")}</div>
           </div>` : `<p class="muted small">Aucun autre réglage : seules les heures de la section Horaires comptent.</p>`}
       </div>`;
@@ -408,6 +417,7 @@ class CoverManagerPanel extends HTMLElement {
     return SECTIONS.map((s) => s.daynight ? this._dayNightSection(s) : `
       <div class="card">
         <h2>${esc(s.title)}${s.fields[0].type === "covers" ? ` <span class="count">${(this._draft.covers || []).length}</span>` : ""}</h2>
+        ${s.description ? `<p class="muted small section-hint">${esc(s.description)}</p>` : ""}
         <div class="grid">${s.fields.map((f) => this._field(f)).join("")}</div>
       </div>`).join("");
   }
@@ -834,6 +844,7 @@ const STYLE = `
   .mode-title { font-weight: 500; padding-right: 24px; }
   .mode-settings { margin-top: 12px; padding: 12px; border-radius: 10px; border: 1px solid var(--primary-color); border-top-width: 3px; }
   .mode-settings h3 { margin: 0 0 10px; }
+  .mode-note { margin: -6px 0 10px; }
   .status-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .status-head > ha-icon { --mdc-icon-size: 36px; }
   .status-text { flex: 1; min-width: 180px; }
