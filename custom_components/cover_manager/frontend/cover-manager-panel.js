@@ -8,44 +8,44 @@
  */
 
 const RULES = {
-  paused: { label: "En pause", icon: "mdi:pause-circle-outline", color: "var(--disabled-text-color)" },
-  waiting: { label: "En attente", icon: "mdi:timer-sand", color: "var(--warning-color, #ffa600)" },
-  night: { label: "Nuit", icon: "mdi:weather-night", color: "var(--info-color, #039be5)" },
-  day: { label: "Jour", icon: "mdi:white-balance-sunny", color: "var(--success-color, #43a047)" },
-  heat: { label: "Chaleur", icon: "mdi:thermometer-high", color: "var(--error-color, #db4437)" },
+  paused: { label: "En pause", icon: "mdi:pause-circle-outline", tone: "grey" },
+  waiting: { label: "En attente", icon: "mdi:timer-sand", tone: "amber" },
+  night: { label: "Nuit", icon: "mdi:weather-night", tone: "indigo" },
+  day: { label: "Jour", icon: "mdi:white-balance-sunny", tone: "green" },
+  heat: { label: "Chaleur", icon: "mdi:thermometer-high", tone: "red" },
 };
 
 // Situation de chaque volet par rapport à la cible, calculée par le moteur.
 const COVER_STATUS = {
-  a_la_cible: { label: "À la cible", tone: "ok" },
-  ordre_envoye: { label: "Ordre envoyé", tone: "info", hint: "Le volet vient de recevoir la cible et devrait se déplacer." },
-  en_mouvement: { label: "En mouvement", tone: "info" },
-  deplace_manuellement: { label: "Déplacé à la main", tone: "warn", hint: "La cible a déjà été demandée : la position manuelle est respectée jusqu'au prochain changement de règle. « Réappliquer » renvoie la cible." },
-  fermeture_bloquee: { label: "Fermeture bloquée", tone: "error", hint: "Une porte ou une fenêtre configurée est ouverte : la fermeture sera envoyée à sa fermeture." },
-  indisponible: { label: "Indisponible", tone: "error", hint: "Le volet est absent ou indisponible : aucun ordre ne peut lui être envoyé." },
-  sans_ordre: { label: "Aucun ordre", tone: "muted", hint: "Automatisme en pause ou en attente : le volet garde sa position." },
-  position_non_geree: { label: "Position non gérée", tone: "warn", hint: "Ce volet sait seulement s'ouvrir ou se fermer : une position partielle ne peut pas lui être envoyée." },
-  non_verifiable: { label: "Non vérifiable", tone: "muted", hint: "Le volet ne fournit pas sa position : impossible de vérifier une position partielle." },
-  en_attente: { label: "En attente", tone: "muted", hint: "La cible sera envoyée à la prochaine évaluation." },
+  a_la_cible: { label: "À la cible", tone: "green" },
+  ordre_envoye: { label: "Ordre envoyé", tone: "blue", hint: "Le volet vient de recevoir la cible et devrait se déplacer." },
+  en_mouvement: { label: "En mouvement", tone: "blue" },
+  deplace_manuellement: { label: "Déplacé à la main", tone: "amber", hint: "La cible a déjà été demandée : la position manuelle est respectée jusqu'au prochain changement de règle. « Réappliquer » renvoie la cible." },
+  fermeture_bloquee: { label: "Fermeture bloquée", tone: "red", hint: "Une porte ou une fenêtre configurée est ouverte : la fermeture sera envoyée à sa fermeture." },
+  indisponible: { label: "Indisponible", tone: "red", hint: "Le volet est absent ou indisponible : aucun ordre ne peut lui être envoyé." },
+  sans_ordre: { label: "Aucun ordre", tone: "grey", hint: "Automatisme en pause ou en attente : le volet garde sa position." },
+  position_non_geree: { label: "Position non gérée", tone: "amber", hint: "Ce volet sait seulement s'ouvrir ou se fermer : une position partielle ne peut pas lui être envoyée." },
+  non_verifiable: { label: "Non vérifiable", tone: "grey", hint: "Le volet ne fournit pas sa position : impossible de vérifier une position partielle." },
+  en_attente: { label: "En attente", tone: "grey", hint: "La cible sera envoyée à la prochaine évaluation." },
 };
 
 // Description des champs, regroupés par section ; mêmes clés que les options natives.
 // `inherit` : drapeau qui fait hériter la section de la configuration commune.
 const SECTIONS = [
   {
-    title: "Général",
+    title: "Général", icon: "mdi:tag-outline",
     fields: [
       { key: "title", label: "Nom du groupe", type: "text", required: true },
     ],
   },
   {
-    title: "Volets du groupe",
+    title: "Volets du groupe", icon: "mdi:window-shutter",
     fields: [
       { key: "covers", label: "Volets à piloter", type: "covers", domain: "cover", required: true },
     ],
   },
   {
-    title: "Horaires",
+    title: "Horaires", icon: "mdi:clock-outline",
     inherit: "inherit_schedule",
     description: "Les volets ne peuvent être ouverts qu'entre l'heure d'ouverture et l'heure de fermeture ; en dehors, ils sont fermés. "
       + "La méthode jour et nuit peut ouvrir plus tard ou fermer plus tôt, jamais au-delà de cette plage. "
@@ -60,7 +60,7 @@ const SECTIONS = [
   {
     // Trois façons exclusives de distinguer le jour de la nuit : seuls les
     // réglages de la méthode choisie sont affichés (voir DAYNIGHT_MODES).
-    title: "Jour et nuit",
+    title: "Jour et nuit", icon: "mdi:theme-light-dark",
     inherit: "inherit_daynight",
     daynight: true,
     fields: [
@@ -74,7 +74,7 @@ const SECTIONS = [
     ],
   },
   {
-    title: "Chaleur et soleil",
+    title: "Chaleur et soleil", icon: "mdi:thermometer-high",
     inherit: "inherit_heat",
     description: "Si la température maximale prévue aujourd'hui atteint le seuil, les volets se ferment à la position choisie "
       + "dès que le soleil est dans l'axe de la façade (voir l'orientation, propre à chaque groupe) et assez haut (élévation minimale). "
@@ -87,7 +87,7 @@ const SECTIONS = [
     ],
   },
   {
-    title: "Orientation de la façade",
+    title: "Orientation de la façade", icon: "mdi:compass-outline",
     description: "Plage d'azimut du soleil dans laquelle il éclaire cette façade, utilisée par la protection chaleur. "
       + "Repère : 90° est, 180° sud, 270° ouest.",
     fields: [
@@ -96,7 +96,7 @@ const SECTIONS = [
     ],
   },
   {
-    title: "Sécurité",
+    title: "Sécurité", icon: "mdi:shield-check-outline",
     fields: [
       { key: "window_sensors", label: "Capteurs d'ouverture (bloquent la fermeture)", type: "entities", domain: "binary_sensor" },
     ],
@@ -130,6 +130,20 @@ const dayNightMode = (o) => (o.lux_sensor ? "lux" : o.sun_mode ? "sun" : "schedu
 const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
+const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
+
+// Tons [texte, fond] des pastilles et icônes, en thème clair et sombre (charte des cartes ha-*).
+const TONES = {
+  light: {
+    red: ["#B91C1C", "#FEE2E2"], amber: ["#B45309", "#FEF3C7"], blue: ["#1D4ED8", "#DBEAFE"],
+    green: ["#15803D", "#DCFCE7"], grey: ["#4B5563", "#E5E7EB"], indigo: ["#4338CA", "#E0E7FF"],
+  },
+  dark: {
+    red: ["#FCA5A5", "#7F1D1D"], amber: ["#FBBF24", "#5B3A0A"], blue: ["#93C5FD", "#1E3A8A"],
+    green: ["#4ADE80", "#14532D"], grey: ["#D1D5DB", "#374151"], indigo: ["#A5B4FC", "#312E81"],
+  },
+};
+
 class CoverManagerPanel extends HTMLElement {
   constructor() {
     super();
@@ -149,24 +163,40 @@ class CoverManagerPanel extends HTMLElement {
     this._watched = [];
   }
 
+  // Home Assistant peint le conteneur du panneau avec la couleur de page : on le rend
+  // transparent pour laisser voir le fond défini par le thème.
+  connectedCallback() {
+    const wrapper = this.parentElement;
+    if (wrapper?.localName === "ha-panel-custom") wrapper.style.backgroundColor = "transparent";
+  }
+
   // ------------------------------------------------------------ propriétés HA
   set hass(hass) {
     const old = this._hass;
     this._hass = hass;
+    this.classList.toggle("dark", this._dark);
     if (!old) {
       this._load();
       return;
     }
-    const menu = this.shadowRoot.querySelector("ha-menu-button");
-    if (menu) menu.hass = hass;
+    if (!!old.themes?.darkMode !== this._dark) {
+      this._render();
+      return;
+    }
     // Ne redessiner l'état en direct que si une entité suivie a changé.
-    if (this._watched.some((id) => old.states[id] !== hass.states[id])) this._renderStatus();
+    if (this._watched.some((id) => old.states[id] !== hass.states[id])) {
+      this._renderStatus();
+      this._renderTopStatus();
+    }
   }
 
   set narrow(value) {
     this._narrow = value;
-    const menu = this.shadowRoot.querySelector("ha-menu-button");
-    if (menu) menu.narrow = value;
+    this.shadowRoot.querySelector(".page")?.classList.toggle("narrow", !!value);
+  }
+
+  get _dark() {
+    return Boolean(this._hass?.themes?.darkMode);
   }
 
   // ------------------------------------------------------------- données
@@ -393,6 +423,9 @@ class CoverManagerPanel extends HTMLElement {
     try {
       const result = await this._hass.callWS({ type: "cover_manager/settings/update", show_in_sidebar: show });
       this._settings = { ...this._settings, ...result };
+      const btn = this.shadowRoot.getElementById("sidebar");
+      btn?.classList.toggle("on", show);
+      btn?.setAttribute("aria-pressed", String(show));
       this._flash(show ? "Raccourci ajouté au menu latéral." : "Raccourci retiré du menu latéral.");
     } catch (err) {
       this._flash(`Échec : ${err.message || err}`, true);
@@ -428,51 +461,139 @@ class CoverManagerPanel extends HTMLElement {
   }
 
   // ------------------------------------------------------------- rendu
+  _tone(name) {
+    const set = TONES[this._dark ? "dark" : "light"];
+    return set[name] || set.grey;
+  }
+
+  // Pastille ronde teintée portant une icône.
+  _icon(icon, tone, size = 40) {
+    const [fg, bg] = this._tone(tone);
+    return `<div class="ico" style="width:${size}px;height:${size}px;background:${bg};color:${fg}"><ha-icon icon="${icon}"></ha-icon></div>`;
+  }
+
+  _pill(text, tone, title = "") {
+    const [fg, bg] = this._tone(tone);
+    return `<span class="pill" style="background:${bg};color:${fg}" ${title ? `title="${esc(title)}"` : ""}><span class="dot"></span>${esc(text)}</span>`;
+  }
+
+  _vars() {
+    const n = this._dark;
+    const [red, redBg] = this._tone("red");
+    const [green, greenBg] = this._tone("green");
+    return `--cm-sky:${n ? "#1E2533" : "#EEF2F8"};--cm-ground:${n ? "#4B5563" : "#C9CED6"};`
+      + `--cm-tile:${n ? "color-mix(in srgb, #fff 5%, var(--primary-background-color, #111))" : "#F7F8FA"};`
+      + `--cm-red:${red};--cm-red-bg:${redBg};--cm-green:${green};--cm-green-bg:${greenBg};`;
+  }
+
   _render() {
     const root = this.shadowRoot;
+    const page = (inner) => `<style>${STYLE}</style>
+      <div class="page ${this._narrow ? "narrow" : ""}" style="${this._vars()}">${this._top()}${inner}</div>`;
     if (this._entries === null) {
-      root.innerHTML = `<style>${STYLE}</style>${this._toolbar()}<div class="content"><p class="muted">Chargement…</p></div>`;
+      root.innerHTML = page(`<main><p class="sub">Chargement…</p></main>`);
+      this._bindTop();
       return;
     }
     const entry = this._entry;
-    root.innerHTML = `
-      <style>${STYLE}</style>
-      ${this._toolbar()}
-      <div class="content">
-        <div id="message"></div>
-        <div class="tabs">
-          <button class="tab central ${this._mode === "central" ? "active" : ""}" id="central" title="Réglages dont les groupes peuvent hériter">
-            <ha-icon icon="mdi:file-tree-outline"></ha-icon> Configuration commune</button>
-          <span class="tab-sep"></span>
-          ${this._entries
-            .map((e) => `<button class="tab ${this._mode === "edit" && e.entry_id === this._selected ? "active" : ""}" data-entry="${esc(e.entry_id)}">${esc(e.title)}</button>`)
-            .join("")}
-          <button class="tab add ${this._mode === "create" ? "active" : ""}" id="add"><ha-icon icon="mdi:plus"></ha-icon> Nouveau groupe</button>
-        </div>
-        ${this._mode === "central"
-          ? this._centralView()
-          : this._mode === "create"
-          ? this._createView()
-          : entry ? this._entryView(entry) : `<div class="card"><p>Aucun groupe configuré. Cliquez sur « Nouveau groupe » pour commencer.</p></div>`}
-      </div>`;
+    const view = this._mode === "central"
+      ? this._centralView()
+      : this._mode === "create"
+      ? this._createView()
+      : entry
+      ? this._entryView(entry)
+      : `<section class="card pad empty">${this._icon("mdi:window-shutter-cog", "grey")}
+          <div class="sub">Aucun groupe configuré. Cliquez sur « Nouveau groupe » pour commencer.</div></section>`;
+    root.innerHTML = page(`${this._tabs()}<main><div id="message"></div>${view}</main>`);
     this._bind();
     this._renderStatus();
     this._renderMessage();
   }
 
-  _toolbar() {
-    const show = this._settings?.show_in_sidebar;
+  // En-tête illustré : ciel, façade aux volets, sol ; titre, état global et boutons ronds.
+  _top() {
+    const entries = this._entries || [];
+    const covers = entries.reduce((n, e) => n + (e.options.covers || []).length, 0);
+    const sub = this._entries === null ? "Chargement…" : `${plural(entries.length, "groupe")} · ${plural(covers, "volet")}`;
+    const show = !!this._settings?.show_in_sidebar;
     return `
-      <div class="toolbar">
-        <ha-menu-button></ha-menu-button>
-        <div class="main-title">Gestion des volets</div>
-        ${this._settings ? `
-          <label class="sidebar-toggle" title="Afficher un raccourci vers cette page dans le menu de Home Assistant">
-            <ha-icon icon="mdi:menu"></ha-icon>
-            <span>Raccourci dans le menu</span>
-            <input type="checkbox" id="sidebar" ${show ? "checked" : ""}>
-          </label>` : ""}
-      </div>`;
+      <header class="hdr">${this._scene()}<div class="ground"></div>
+        <div class="hdrc">
+          <button class="rbtn menu" id="menu" aria-label="Menu"><ha-icon icon="mdi:menu"></ha-icon></button>
+          ${this._icon("mdi:window-shutter-auto", "indigo")}
+          <div class="grow"><div class="ttl big">Gestion des volets</div><div class="sub">${esc(sub)}</div></div>
+          <div class="row hdr-actions">
+            <span id="top-status">${this._topStatus()}</span>
+            ${this._settings ? `
+              <button class="rbtn ${show ? "on" : ""}" id="sidebar" aria-pressed="${show}"
+                title="Afficher un raccourci vers cette page dans le menu de Home Assistant"
+                aria-label="Raccourci dans le menu"><ha-icon icon="mdi:dock-left"></ha-icon></button>` : ""}
+          </div>
+        </div>
+      </header>`;
+  }
+
+  _topStatus() {
+    const entries = this._entries || [];
+    if (!entries.length || !this._hass) return "";
+    const broken = entries.filter((e) => e.state !== "loaded").length;
+    if (broken) return this._pill(`${plural(broken, "groupe")} non chargé${broken > 1 ? "s" : ""}`, "red");
+    const active = entries.filter((e) => this._hass.states[e.switch_entity]?.state === "on").length;
+    if (active === entries.length) return this._pill(entries.length > 1 ? "Tous actifs" : "Actif", "green");
+    return this._pill(active ? `${active}/${entries.length} actifs` : "En pause", active ? "amber" : "grey");
+  }
+
+  _renderTopStatus() {
+    const root = this.shadowRoot;
+    const box = root.getElementById("top-status");
+    if (box) box.innerHTML = this._topStatus();
+    const scene = root.querySelector(".hr-scene");
+    if (scene) scene.outerHTML = this._scene();
+  }
+
+  // Façade aux deux fenêtres : soleil et volets entrouverts le jour,
+  // lune, étoiles et volets presque fermés sur une fenêtre éclairée la nuit.
+  _scene() {
+    const n = this._dark;
+    const up = this._hass?.states["sun.sun"]?.state !== "below_horizon";
+    const sky = n ? "#1E2533" : "#EEF2F8";
+    const facade = n ? "#2B3444" : "#FFFFFF";
+    const edge = n ? "#4B5563" : "#C9CED6";
+    const slat = n ? "#64748B" : "#94A3B8";
+    const glass = up ? (n ? "#334155" : "#BFDBFE") : "#FDE68A";
+    const closed = up ? 0.3 : 0.75;
+    const win = (x) => {
+      const h = Math.round(34 * closed);
+      const lines = Array.from({ length: Math.floor(h / 4) }, (_, i) => `<line x1="${x}" x2="${x + 34}" y1="${24 + i * 4}" y2="${24 + i * 4}" stroke="${edge}" stroke-width="1"/>`).join("");
+      return `<rect x="${x}" y="20" width="34" height="34" rx="2" fill="${glass}" stroke="${edge}"/>
+        <rect x="${x}" y="20" width="34" height="${h}" fill="${slat}"/>${lines}
+        <rect x="${x - 3}" y="15" width="40" height="6" rx="2" fill="${edge}"/>
+        <rect x="${x - 3}" y="54" width="40" height="3" rx="1" fill="${edge}"/>`;
+    };
+    const celestial = up
+      ? `<circle class="cm-glow" cx="28" cy="24" r="11" fill="#FBBF24"/>`
+      : `<circle cx="28" cy="22" r="10" fill="#E5E7EB"/><circle cx="33" cy="18" r="9" fill="${sky}"/>
+         <circle class="cm-blink" cx="52" cy="12" r="1.2" fill="#E5E7EB"/><circle cx="12" cy="38" r="1" fill="#E5E7EB"/>`;
+    return `<svg class="hr-scene" width="200" height="70" viewBox="0 0 200 70" aria-hidden="true">
+      ${celestial}
+      <rect x="72" y="6" width="122" height="66" rx="3" fill="${facade}" stroke="${edge}"/>
+      ${win(88)}${win(144)}
+    </svg>`;
+  }
+
+  _tabs() {
+    const tab = (attrs, active, content) =>
+      `<button class="tab ${active ? "on" : ""}" role="tab" aria-selected="${active}" ${attrs}>${content}</button>`;
+    return `<nav class="tabs" role="tablist">
+      ${tab('id="central" title="Réglages dont les groupes peuvent hériter"', this._mode === "central",
+        '<ha-icon icon="mdi:file-tree-outline"></ha-icon>Configuration commune')}
+      <span class="tab-sep"></span>
+      ${this._entries.map((e) => tab(
+        `data-entry="${esc(e.entry_id)}"`, this._mode === "edit" && e.entry_id === this._selected,
+        `${esc(e.title)}${e.state !== "loaded" ? '<span class="tdot" title="Groupe non chargé"></span>' : ""}`,
+      )).join("")}
+      ${tab('id="add"', this._mode === "create", '<ha-icon icon="mdi:plus"></ha-icon>Nouveau groupe')}
+    </nav>`;
   }
 
   // Change de méthode jour/nuit ; le capteur choisi est mémorisé pour pouvoir revenir.
@@ -492,23 +613,25 @@ class CoverManagerPanel extends HTMLElement {
     const fields = s.fields.filter((f) => f.mode === mode);
     const choice = DAYNIGHT_MODES.find((m) => m.id === mode);
     return `
-        <p class="muted small section-hint">Choisissez <strong>une seule</strong> méthode pour savoir s'il fait jour.
+        <p class="sub small section-hint">Choisissez <strong>une seule</strong> méthode pour savoir s'il fait jour.
           Dans tous les cas, les volets restent fermés hors de la plage horaire.</p>
         <div class="modes ${locked ? "locked" : ""}" role="radiogroup" aria-label="Méthode jour et nuit">
           ${DAYNIGHT_MODES.map((m) => `
             <label class="mode ${m.id === mode ? "selected" : ""}">
               <input type="radio" name="daynight" value="${m.id}" ${m.id === mode ? "checked" : ""} ${locked ? "disabled" : ""}>
-              <ha-icon icon="${m.icon}"></ha-icon>
-              <span class="mode-title">${esc(m.title)}</span>
-              <span class="muted small">${esc(m.text)}</span>
+              ${this._icon(m.icon, m.id === mode ? "blue" : "grey", 32)}
+              <span class="mode-text">
+                <span class="tname wrap">${esc(m.title)}</span>
+                <span class="sub small">${esc(m.text)}</span>
+              </span>
             </label>`).join("")}
         </div>
         ${fields.length ? `
           <div class="mode-settings">
-            <h3>Réglages : ${esc(choice.title.toLowerCase())}</h3>
-            ${choice.note ? `<p class="muted small mode-note">${esc(choice.note)}</p>` : ""}
+            <div class="lname">Réglages : ${esc(choice.title.toLowerCase())}</div>
+            ${choice.note ? `<p class="sub small mode-note">${esc(choice.note)}</p>` : ""}
             <div class="grid">${fields.map((f) => this._field(f, src, locked)).join("")}</div>
-          </div>` : `<p class="muted small">Aucun autre réglage : seules les heures de la section Horaires comptent.</p>`}`;
+          </div>` : `<p class="sub small">Aucun autre réglage : seules les heures de la section Horaires comptent.</p>`}`;
   }
 
   // Section héritée de la configuration commune dans le groupe affiché.
@@ -519,10 +642,10 @@ class CoverManagerPanel extends HTMLElement {
   _inheritToggle(s) {
     const on = !!this._draft[s.inherit];
     const option = (value, icon, text, title) => `
-      <label class="${(value === "1") === on ? "selected" : ""}" title="${esc(title)}">
+      <label class="${(value === "1") === on ? "on" : ""}" title="${esc(title)}">
         <input type="radio" name="${s.inherit}" value="${value}" data-inherit="${s.inherit}" ${(value === "1") === on ? "checked" : ""}>
         <ha-icon icon="${icon}"></ha-icon>${esc(text)}</label>`;
-    return `<div class="inherit" role="radiogroup" aria-label="Origine des réglages : ${esc(s.title)}">
+    return `<div class="seg" role="radiogroup" aria-label="Origine des réglages : ${esc(s.title)}">
       ${option("1", "mdi:link-variant", "Commune", "Reprendre les réglages de la configuration commune")}
       ${option("0", "mdi:pencil-outline", "Propre au groupe", "Régler cette section pour ce groupe uniquement")}
     </div>`;
@@ -533,67 +656,76 @@ class CoverManagerPanel extends HTMLElement {
     return list.map((s) => {
       const locked = this._locked(s);
       const src = locked ? this._centralValues() : this._draft;
-      const count = s.fields[0].type === "covers" ? ` <span class="count">${(this._draft.covers || []).length}</span>` : "";
+      const count = s.fields[0].type === "covers" ? `<span class="count">${(this._draft.covers || []).length}</span>` : "";
       const body = s.daynight ? this._dayNightBody(s, src, locked) : `
-        ${s.description ? `<p class="muted small section-hint">${esc(s.description)}</p>` : ""}
+        ${s.description ? `<p class="sub small section-hint">${esc(s.description)}</p>` : ""}
         <div class="grid">${s.fields.map((f) => this._field(f, src, locked)).join("")}</div>`;
       return `
-      <div class="card ${locked ? "inherited" : ""}">
+      <section class="card pad ${locked ? "inherited" : ""}">
         <div class="card-head">
-          <h2>${esc(s.title)}${count}</h2>
+          ${this._icon(s.icon, locked ? "grey" : "blue", 36)}
+          <div class="ttl grow">${esc(s.title)}${count}</div>
           ${this._mode !== "central" && s.inherit ? this._inheritToggle(s) : ""}
         </div>
-        ${locked ? `<p class="muted small inherit-note"><ha-icon icon="mdi:link-variant"></ha-icon>
-          Valeurs de la configuration commune, en lecture seule ici.
-          <button type="button" class="link inline" data-goto-central>Modifier la configuration commune</button></p>` : ""}
+        ${locked ? `<div class="note"><ha-icon icon="mdi:link-variant"></ha-icon>
+          <span class="grow">Valeurs de la configuration commune, en lecture seule ici.</span>
+          <button type="button" class="link" data-goto-central>Modifier la configuration commune</button></div>` : ""}
         ${body}
-      </div>`;
+      </section>`;
     }).join("");
+  }
+
+  // Barre d'enregistrement collante en bas de page, mise en avant dès qu'il y a des modifications.
+  _saveBar({ left = "", cancelId = "cancel", submit = "Enregistrer", busy = "Enregistrement…", always = false } = {}) {
+    const live = always || this._dirty;
+    const text = always ? "" : this._dirty ? "Modifications non enregistrées" : "Aucune modification";
+    return `
+      <div class="savebar ${live ? "dirty" : ""}" role="region" aria-label="Enregistrement">
+        ${left}
+        <span class="grow" id="dirty-text">${text}</span>
+        <button type="button" class="btn" id="${cancelId}" ${live ? "" : "disabled"}>Annuler</button>
+        <button type="submit" class="btn primary" ${live && !this._busy ? "" : "disabled"}>
+          <ha-icon icon="mdi:content-save-outline"></ha-icon>${this._busy ? busy : submit}</button>
+      </div>`;
   }
 
   _centralView() {
     const usage = SECTIONS.filter((s) => s.inherit).map((s) => {
       const users = this._entries.filter((e) => e.options[s.inherit]).map((e) => e.title);
-      return `<li><strong>${esc(s.title)}</strong> : ${users.length ? esc(users.join(", ")) : `<span class="muted">aucun groupe</span>`}</li>`;
+      return `<li><span class="lname">${esc(s.title)}</span>
+        <span class="row wrap">${users.length ? users.map((u) => this._pill(u, "indigo")).join("") : `<span class="sub small">aucun groupe</span>`}</span></li>`;
     }).join("");
     return `
-      <div class="card intro">
-        <h2>Configuration commune</h2>
-        <p class="muted">Réglages partagés par les groupes. Dans chaque groupe, les sections Horaires, Jour et nuit,
-        et Chaleur et soleil peuvent reprendre ces valeurs (« Commune ») ou garder les leurs (« Propre au groupe »).
-        Le nom, les volets, l'orientation de la façade et les capteurs d'ouverture restent propres à chaque groupe.</p>
-        <h3>Groupes qui en héritent</h3>
-        <ul class="usage">${usage}</ul>
-      </div>
-      <form id="form">
-        ${this._sections()}
-        <div class="actions">
-          <span class="spacer"></span>
-          ${this._dirty ? `<span class="muted small">Modifications non enregistrées</span>` : ""}
-          <button type="button" class="secondary" id="cancel" ${this._dirty ? "" : "disabled"}>Annuler</button>
-          <button type="submit" class="primary" ${this._dirty && !this._busy ? "" : "disabled"}>
-            ${this._busy ? "Enregistrement…" : "Enregistrer"}
-          </button>
+      <section class="card pad">
+        <div class="card-head">
+          ${this._icon("mdi:file-tree-outline", "indigo")}
+          <div class="grow"><div class="ttl">Configuration commune</div>
+            <div class="sub">Réglages partagés par les groupes. Dans chaque groupe, les sections Horaires, Jour et nuit,
+            et Chaleur et soleil peuvent reprendre ces valeurs (« Commune ») ou garder les leurs (« Propre au groupe »).
+            Le nom, les volets, l'orientation de la façade et les capteurs d'ouverture restent propres à chaque groupe.</div></div>
         </div>
+        <h2>Groupes qui en héritent</h2>
+        <ul class="usage">${usage}</ul>
+      </section>
+      <form id="form" class="stack">
+        ${this._sections()}
+        ${this._saveBar()}
       </form>`;
   }
 
   _createView() {
     return `
-      <div class="card intro">
-        <h2>Nouveau groupe</h2>
-        <p class="muted">Donnez un nom au groupe, ajoutez les volets à piloter ensemble, puis ajustez les règles.
-        Les autres réglages peuvent être modifiés plus tard.</p>
-      </div>
-      <form id="form">
-        ${this._sections()}
-        <div class="actions">
-          <span class="spacer"></span>
-          <button type="button" class="secondary" id="cancel-create">Annuler</button>
-          <button type="submit" class="primary" ${this._busy ? "disabled" : ""}>
-            ${this._busy ? "Création…" : "Créer le groupe"}
-          </button>
+      <section class="card pad">
+        <div class="card-head">
+          ${this._icon("mdi:plus", "indigo")}
+          <div class="grow"><div class="ttl">Nouveau groupe</div>
+            <div class="sub">Donnez un nom au groupe, ajoutez les volets à piloter ensemble, puis ajustez les règles.
+            Les autres réglages peuvent être modifiés plus tard.</div></div>
         </div>
+      </section>
+      <form id="form" class="stack">
+        ${this._sections()}
+        ${this._saveBar({ cancelId: "cancel-create", submit: "Créer le groupe", busy: "Création…", always: true })}
       </form>`;
   }
 
@@ -601,25 +733,21 @@ class CoverManagerPanel extends HTMLElement {
     // Un groupe non chargé reste modifiable et supprimable : c'est souvent
     // ainsi qu'on le répare (volet disparu, option invalide…).
     const status = entry.state === "loaded"
-      ? `<div class="card" id="status"></div>`
-      : `<div class="card warn">Ce groupe n'est pas chargé (état : ${esc(entry.state)}). Corrigez sa configuration ci-dessous ou consultez les journaux de Home Assistant.</div>`;
+      ? `<section class="card pad" id="status"></section>`
+      : `<div class="note red"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span class="grow">Ce groupe n'est pas chargé
+          (état : ${esc(entry.state)}). Corrigez sa configuration ci-dessous ou consultez les journaux de Home Assistant.</span></div>`;
+    const left = `
+      <button type="button" class="btn red" id="delete" ${this._busy ? "disabled" : ""}>
+        <ha-icon icon="mdi:delete-outline"></ha-icon>Supprimer</button>
+      <button type="button" class="link" id="native">Formulaire natif</button>`;
     return `
-      ${status}
-      <form id="form">
-        ${this._sections()}
-        <div class="actions">
-          <button type="button" class="danger" id="delete" ${this._busy ? "disabled" : ""}>
-            <ha-icon icon="mdi:delete-outline"></ha-icon> Supprimer le groupe
-          </button>
-          <button type="button" class="link" id="native">Formulaire natif</button>
-          <span class="spacer"></span>
-          ${this._dirty ? `<span class="muted small">Modifications non enregistrées</span>` : ""}
-          <button type="button" class="secondary" id="cancel" ${this._dirty ? "" : "disabled"}>Annuler</button>
-          <button type="submit" class="primary" ${this._dirty && !this._busy ? "" : "disabled"}>
-            ${this._busy ? "Enregistrement…" : "Enregistrer"}
-          </button>
-        </div>
-      </form>`;
+      <div class="stack">
+        ${status}
+        <form id="form" class="stack">
+          ${this._sections()}
+          ${this._saveBar({ left })}
+        </form>
+      </div>`;
   }
 
   // Groupe (autre que celui affiché) qui pilote déjà ce volet.
@@ -627,6 +755,10 @@ class CoverManagerPanel extends HTMLElement {
     return this._entries.find(
       (e) => (this._mode === "create" || e.entry_id !== this._selected) && (e.options.covers || []).includes(id),
     );
+  }
+
+  _coverIcon(s) {
+    return `mdi:window-shutter${s?.state === "open" ? "-open" : ""}`;
   }
 
   _coversField(f, label) {
@@ -637,26 +769,29 @@ class CoverManagerPanel extends HTMLElement {
       const pos = s?.attributes.current_position;
       const owner = this._ownerOf(id);
       const added = !this._original.includes(id);
-      return `<li class="cover-row">
-        <ha-icon icon="mdi:window-shutter${s?.state === "open" ? "-open" : ""}"></ha-icon>
-        <div class="cover-text">
-          <div class="cover-name">${esc(this._name(id))}</div>
-          <span class="muted small">${esc(id)}</span>
-          ${!s ? `<span class="badge error">introuvable</span>` : ""}
-          ${added && this._mode === "edit" ? `<span class="badge info">ajouté, à enregistrer</span>` : ""}
-          ${owner ? `<span class="badge warn" title="Deux groupes risquent d'envoyer des ordres contradictoires">aussi dans « ${esc(owner.title)} »</span>` : ""}
+      const pills = [
+        !s ? this._pill("introuvable", "red") : "",
+        added && this._mode === "edit" ? this._pill("ajouté, à enregistrer", "blue") : "",
+        owner ? this._pill(`aussi dans « ${owner.title} »`, "amber", "Deux groupes risquent d'envoyer des ordres contradictoires") : "",
+      ].join("");
+      return `<li class="rrow">
+        ${this._icon(this._coverIcon(s), s ? (s.state === "open" ? "blue" : "grey") : "red", 36)}
+        <div class="grow">
+          <div class="tname">${esc(this._name(id))}</div>
+          <div class="sub small">${esc(id)}</div>
+          ${pills ? `<div class="row wrap pills">${pills}</div>` : ""}
         </div>
-        <span class="muted">${s ? esc(pos != null ? `${pos} %` : s.state) : ""}</span>
-        <button type="button" class="icon" data-remove="${f.key}" data-id="${esc(id)}" title="Retirer ce volet du groupe">
-          <ha-icon icon="mdi:close"></ha-icon></button>
+        <span class="pos">${s ? esc(pos != null ? `${pos} %` : s.state) : ""}</span>
+        <button type="button" class="rbtn plain" data-remove="${f.key}" data-id="${esc(id)}" title="Retirer ce volet du groupe"
+          aria-label="Retirer ${esc(this._name(id))}"><ha-icon icon="mdi:close"></ha-icon></button>
       </li>`;
     }).join("");
     const removed = this._mode === "edit" ? this._original.filter((id) => !selected.includes(id)) : [];
     return `<div class="field wide">${label}
-      <ul class="cover-list">
-        ${rows || `<li class="muted empty">Aucun volet dans ce groupe : ajoutez-en au moins un.</li>`}
+      <ul class="rows">
+        ${rows || `<li class="sub empty">Aucun volet dans ce groupe : ajoutez-en au moins un.</li>`}
       </ul>
-      ${removed.length ? `<div class="muted small">Retiré${removed.length > 1 ? "s" : ""}, à enregistrer : ${removed.map((id) => esc(this._name(id))).join(", ")}</div>` : ""}
+      ${removed.length ? `<div class="sub small">Retiré${removed.length > 1 ? "s" : ""}, à enregistrer : ${removed.map((id) => esc(this._name(id))).join(", ")}</div>` : ""}
       <div class="add-row">
         <select id="cover-picker" ${rest.length ? "" : "disabled"}>
           <option value="">${rest.length ? "Choisir un volet à ajouter…" : "Tous les volets sont déjà dans ce groupe"}</option>
@@ -665,8 +800,8 @@ class CoverManagerPanel extends HTMLElement {
             return `<option value="${esc(id)}">${esc(this._name(id))} (${esc(id)})${owner ? ` — déjà dans « ${esc(owner.title)} »` : ""}</option>`;
           }).join("")}
         </select>
-        <button type="button" class="secondary" id="cover-add" data-add-target="${f.key}" disabled>
-          <ha-icon icon="mdi:plus"></ha-icon> Ajouter</button>
+        <button type="button" class="btn" id="cover-add" data-add-target="${f.key}" disabled>
+          <ha-icon icon="mdi:plus"></ha-icon>Ajouter</button>
       </div></div>`;
   }
 
@@ -680,7 +815,7 @@ class CoverManagerPanel extends HTMLElement {
       case "time":
         return `<label class="field">${label}<input type="time" step="60" data-key="${f.key}" value="${esc((v || "").slice(0, 5))}" ${f.required ? "required" : ""} ${dis}></label>`;
       case "boolean":
-        return `<label class="field wide">${label}<span><input type="checkbox" data-key="${f.key}" data-bool ${v ? "checked" : ""} ${dis}></span></label>`;
+        return `<label class="field wide">${label}<span class="sw"><input type="checkbox" data-key="${f.key}" data-bool ${v ? "checked" : ""} ${dis}><span></span></span></label>`;
       case "number":
         return `<label class="field">${label}<span class="with-unit">
           <input type="number" data-key="${f.key}" data-number min="${f.min}" max="${f.max}" step="${f.step}" value="${esc(v)}" ${dis}>
@@ -701,9 +836,10 @@ class CoverManagerPanel extends HTMLElement {
         return `<div class="field wide">${label}
           <div class="chips">
             ${selected.map((id) => `
-              <span class="chip">${esc(this._name(id))}
-                <button type="button" data-remove="${f.key}" data-id="${esc(id)}" title="Retirer">×</button></span>`).join("")
-            || `<span class="muted">Aucune entité sélectionnée</span>`}
+              <span class="chip on">${esc(this._name(id))}
+                <button type="button" data-remove="${f.key}" data-id="${esc(id)}" title="Retirer" aria-label="Retirer ${esc(this._name(id))}">
+                  <ha-icon icon="mdi:close"></ha-icon></button></span>`).join("")
+            || `<span class="sub small">Aucune entité sélectionnée</span>`}
           </div>
           <select data-add="${f.key}">
             <option value="">+ Ajouter…</option>
@@ -718,11 +854,15 @@ class CoverManagerPanel extends HTMLElement {
   _renderStatus() {
     const box = this.shadowRoot.getElementById("status");
     const entry = this._entry;
-    this._watched = entry ? [entry.switch_entity, entry.sensor_entity, ...(entry.options.covers || [])].filter(Boolean) : [];
+    this._watched = [
+      "sun.sun",
+      ...(this._entries || []).map((e) => e.switch_entity),
+      ...(entry ? [entry.sensor_entity, ...(entry.options.covers || [])] : []),
+    ].filter(Boolean);
     if (!box || !entry) return;
     const sensor = this._hass.states[entry.sensor_entity];
     const sw = this._hass.states[entry.switch_entity];
-    const rule = RULES[sensor?.state] || { label: sensor?.state ?? "inconnu", icon: "mdi:help-circle-outline", color: "var(--secondary-text-color)" };
+    const rule = RULES[sensor?.state] || { label: sensor?.state ?? "inconnu", icon: "mdi:help-circle-outline", tone: "grey" };
     const target = sensor?.attributes.position_cible;
     const blocked = sensor?.attributes.fermeture_bloquee_par || [];
     const covers = entry.options.covers || [];
@@ -730,34 +870,39 @@ class CoverManagerPanel extends HTMLElement {
     const coverInfo = Object.fromEntries((sensor?.attributes.volets || []).map((c) => [c.entity_id, c]));
     box.innerHTML = `
       <div class="status-head">
-        <ha-icon icon="${rule.icon}" style="color:${rule.color}"></ha-icon>
-        <div class="status-text">
-          <div class="rule">${esc(rule.label)}${target != null ? ` · cible ${esc(target)} %` : ""}</div>
-          <div class="muted">${esc(sensor?.attributes.raison || "")}${since ? ` · depuis ${esc(this._time(since))}` : ""}</div>
+        ${this._icon(rule.icon, rule.tone, 48)}
+        <div class="grow status-text">
+          <div class="row wrap"><span class="ttl big">${esc(rule.label)}</span>${target != null ? this._pill(`cible ${target} %`, rule.tone) : ""}</div>
+          <div class="sub">${esc(sensor?.attributes.raison || "")}${since ? ` · depuis ${esc(this._time(since))}` : ""}</div>
         </div>
-        <label class="switch" title="Automatisme actif">
-          <span>Automatisme</span>
-          <input type="checkbox" id="enabled" ${sw?.state === "on" ? "checked" : ""} ${sw ? "" : "disabled"}>
-        </label>
-        <button class="secondary" id="reapply" title="Oublie les cibles mémorisées et renvoie la cible courante, même aux volets déplacés à la main">Réappliquer</button>
+        <div class="row">
+          <label class="swl" title="Automatisme actif">
+            <span class="lname">Automatisme</span>
+            <span class="sw"><input type="checkbox" id="enabled" ${sw?.state === "on" ? "checked" : ""} ${sw ? "" : "disabled"}><span></span></span>
+          </label>
+          <button class="btn" id="reapply" title="Oublie les cibles mémorisées et renvoie la cible courante, même aux volets déplacés à la main">
+            <ha-icon icon="mdi:replay"></ha-icon>Réappliquer</button>
+        </div>
       </div>
-      ${blocked.length ? `<div class="banner">Fermeture bloquée par : ${blocked.map((id) => esc(this._name(id))).join(", ")}</div>` : ""}
+      ${blocked.length ? `<div class="note red"><ha-icon icon="mdi:window-open-variant"></ha-icon>
+        <span class="grow">Fermeture bloquée par : ${blocked.map((id) => esc(this._name(id))).join(", ")}</span></div>` : ""}
       ${this._why(sensor?.attributes.details || {}, entry.effective || entry.options)}
-      <h3>Volets</h3>
-      <div class="covers">
+      <h2>Volets</h2>
+      <div class="tiles">
         ${covers.map((id) => {
           const s = this._hass.states[id];
           const pos = s?.attributes.current_position;
           const info = coverInfo[id];
           const st = COVER_STATUS[info?.statut];
-          return `<div class="cover" ${st?.hint ? `title="${esc(st.hint)}"` : ""}>
-            <ha-icon icon="mdi:window-shutter${s?.state === "open" ? "-open" : ""}"></ha-icon>
-            <div class="cover-text">
-              <div class="cover-name">${esc(this._name(id))}</div>
-              ${st ? `<span class="badge ${st.tone}">${esc(st.label)}</span>` : ""}
-              ${info?.cible_memorisee != null && info.statut === "deplace_manuellement" ? `<span class="muted small">cible ${esc(info.cible_memorisee)} %</span>` : ""}
+          const tone = st?.tone || (s ? "grey" : "red");
+          return `<div class="tile" ${st?.hint ? `title="${esc(st.hint)}"` : ""}>
+            ${this._icon(this._coverIcon(s), tone, 36)}
+            <div class="grow">
+              <div class="tname">${esc(this._name(id))}</div>
+              ${st ? `<div class="tstate" style="color:${this._tone(st.tone)[0]}">${esc(st.label)}</div>` : ""}
+              ${info?.cible_memorisee != null && info.statut === "deplace_manuellement" ? `<div class="sub small">cible ${esc(info.cible_memorisee)} %</div>` : ""}
             </div>
-            <span class="muted">${s ? esc(pos != null ? `${pos} %` : s.state) : "introuvable"}</span></div>`;
+            <span class="pos">${s ? esc(pos != null ? `${pos} %` : s.state) : "introuvable"}</span></div>`;
         }).join("")}
       </div>`;
     box.querySelector("#enabled")?.addEventListener("change", (ev) => this._toggleEnabled(ev.target.checked));
@@ -775,14 +920,15 @@ class CoverManagerPanel extends HTMLElement {
   // Les trois facteurs de décision : plage horaire, jour/nuit, chaleur.
   _why(d, options) {
     if (!d.plage_horaire) {
-      return `<div class="why"><div class="fact"><div class="fact-title">Décision</div>
-        <div class="muted">Aucune règle évaluée : l'automatisme est en pause.</div></div></div>`;
+      return `<div class="why"><div class="fact dim">
+        <div class="fact-title">${this._icon("mdi:pause", "grey", 28)}Décision</div>
+        <div class="sub small">Aucune règle évaluée : l'automatisme est en pause.</div></div></div>`;
     }
-    const tile = (icon, title, value, lines, tone = "") => `
-      <div class="fact ${tone}">
-        <div class="fact-title"><ha-icon icon="${icon}"></ha-icon>${esc(title)}</div>
+    const tile = (icon, tone, title, value, lines, cls = "") => `
+      <div class="fact ${cls}">
+        <div class="fact-title">${this._icon(icon, tone, 28)}${esc(title)}</div>
         <div class="fact-value">${esc(value)}</div>
-        ${lines.filter(Boolean).map((l) => `<div class="muted small">${esc(l)}</div>`).join("")}
+        ${lines.filter(Boolean).map((l) => `<div class="sub small">${esc(l)}</div>`).join("")}
       </div>`;
     const yes = (v) => (v ? "oui" : "non");
 
@@ -790,7 +936,7 @@ class CoverManagerPanel extends HTMLElement {
     const p = d.plage_horaire;
     const sun = (offset) => `soleil${offset ? ` ${offset > 0 ? "+" : ""}${offset} min` : ""}`;
     const schedule = tile(
-      "mdi:clock-outline", "Plage horaire aujourd'hui", `${p.ouverture} → ${p.fermeture}`,
+      "mdi:clock-outline", "blue", "Plage horaire aujourd'hui", `${p.ouverture} → ${p.fermeture}`,
       [
         `Ouverture : ${p.ouverture_soleil ? `lever du ${sun(options.sunrise_offset)}` : "heure configurée"}`,
         `Fermeture : ${p.fermeture_soleil ? `coucher du ${sun(options.sunset_offset)}` : "heure configurée"}`,
@@ -815,28 +961,31 @@ class CoverManagerPanel extends HTMLElement {
     } else {
       lines = [options.sun_mode ? "Sans capteur : d'après le lever et le coucher du soleil" : "Sans capteur : d'après les horaires seuls"];
     }
-    const daynight = tile(d.jour ? "mdi:white-balance-sunny" : "mdi:weather-night", "Jour / nuit", state, lines);
+    const daynight = tile(
+      d.jour ? "mdi:white-balance-sunny" : "mdi:weather-night", d.jour ? "amber" : "indigo", "Jour / nuit", state, lines,
+    );
 
     // --- Chaleur
     const c = d.chaleur;
     let heat;
     if (!c) {
-      heat = tile("mdi:thermometer", "Protection chaleur", "Non évaluée", ["Seulement en période de jour"], "dim");
+      heat = tile("mdi:thermometer", "grey", "Protection chaleur", "Non évaluée", ["Seulement en période de jour"], "dim");
     } else if (c.max_prevu == null) {
-      heat = tile("mdi:thermometer", "Protection chaleur", "Inactive", [
+      heat = tile("mdi:thermometer", "grey", "Protection chaleur", "Inactive", [
         options.weather_entity ? "Aucune prévision du jour disponible" : "Aucune entité météo configurée",
       ], "dim");
     } else {
       const facing = c.azimut != null;
+      const hot = c.journee_chaude && c.facade_ensoleillee;
       heat = tile(
-        "mdi:thermometer", "Protection chaleur",
+        "mdi:thermometer", hot ? "red" : c.journee_chaude ? "amber" : "grey", "Protection chaleur",
         c.journee_chaude ? (c.facade_ensoleillee ? "Active : soleil sur la façade" : "Journée chaude, façade à l'ombre") : "Pas de journée chaude",
         [
           `Max prévu ${c.max_prevu} °C (seuil ${c.seuil} °C)`,
           facing ? `Soleil : azimut ${c.azimut}° (façade ${c.azimut_min}–${c.azimut_max}°), élévation ${c.elevation}° (min ${c.elevation_min}°)` : "",
           facing ? `Sur la façade : ${yes(c.facade_ensoleillee)}` : "",
         ],
-        c.journee_chaude && c.facade_ensoleillee ? "hot" : "",
+        hot ? "hot" : "",
       );
     }
     return `<div class="why">${schedule}${daynight}${heat}</div>`;
@@ -846,7 +995,10 @@ class CoverManagerPanel extends HTMLElement {
     const box = this.shadowRoot.getElementById("message");
     if (!box) return;
     const m = this._message;
-    box.innerHTML = m ? `<div class="banner ${m.error ? "error" : "ok"}">${esc(m.text)}<button class="close" title="Fermer">×</button></div>` : "";
+    box.innerHTML = m ? `<div class="note ${m.error ? "red" : "green"}" role="status">
+      <ha-icon icon="${m.error ? "mdi:alert-circle-outline" : "mdi:check-circle-outline"}"></ha-icon>
+      <span class="grow">${esc(m.text)}</span>
+      <button class="rbtn plain close" title="Fermer" aria-label="Fermer"><ha-icon icon="mdi:close"></ha-icon></button></div>` : "";
     box.querySelector(".close")?.addEventListener("click", () => {
       this._message = null;
       this._renderMessage();
@@ -865,18 +1017,24 @@ class CoverManagerPanel extends HTMLElement {
   _markDirty() {
     this._dirty = true;
     const root = this.shadowRoot;
+    root.querySelector(".savebar")?.classList.add("dirty");
+    const text = root.getElementById("dirty-text");
+    if (text && this._mode !== "create") text.textContent = "Modifications non enregistrées";
     root.querySelector("#cancel")?.removeAttribute("disabled");
     if (!this._busy) root.querySelector("button[type=submit]")?.removeAttribute("disabled");
   }
 
+  _bindTop() {
+    const root = this.shadowRoot;
+    root.getElementById("menu")?.addEventListener("click", () =>
+      this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true }))
+    );
+    root.getElementById("sidebar")?.addEventListener("click", () => this._toggleSidebar(!this._settings?.show_in_sidebar));
+  }
+
   _bind() {
     const root = this.shadowRoot;
-    const menu = root.querySelector("ha-menu-button");
-    if (menu) {
-      menu.hass = this._hass;
-      menu.narrow = this._narrow;
-    }
-    root.getElementById("sidebar")?.addEventListener("change", (ev) => this._toggleSidebar(ev.target.checked));
+    this._bindTop();
     root.getElementById("add")?.addEventListener("click", () => this._startCreate());
     root.getElementById("central")?.addEventListener("click", () => this._startCentral());
     root.querySelectorAll("[data-goto-central]").forEach((btn) => btn.addEventListener("click", () => this._startCentral()));
@@ -950,112 +1108,175 @@ class CoverManagerPanel extends HTMLElement {
   }
 }
 
+// Charte des cartes ha-* : en-tête illustré, onglets soulignés, cartes à ombre douce,
+// pastilles d'icône teintées, boutons en contour (aucun bouton plein).
 const STYLE = `
-  :host { display: block; min-height: 100vh; background: var(--primary-background-color); color: var(--primary-text-color); font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif); }
-  .toolbar { display: flex; align-items: center; gap: 12px; height: var(--header-height, 56px); padding: 0 12px; background: var(--app-header-background-color, var(--primary-color)); color: var(--app-header-text-color, #fff); border-bottom: var(--app-header-border-bottom, none); box-sizing: border-box; }
-  .main-title { flex: 1; font-size: 20px; margin-left: 4px; }
-  .sidebar-toggle { display: flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
-  .content { max-width: 960px; margin: 0 auto; padding: 16px; }
-  .card { background: var(--card-background-color, #fff); border-radius: var(--ha-card-border-radius, 12px); border: 1px solid var(--divider-color); padding: 16px; margin-bottom: 16px; }
-  .card.warn { border-color: var(--warning-color, #ffa600); }
-  h2 { font-size: 16px; font-weight: 500; margin: 0 0 12px; }
-  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-  .tab { border: 1px solid var(--divider-color); background: var(--card-background-color); color: var(--primary-text-color); border-radius: 18px; padding: 6px 14px; cursor: pointer; font: inherit; display: inline-flex; align-items: center; gap: 4px; }
-  .tab.active { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
-  .tab.add { border-style: dashed; color: var(--primary-color); }
-  .tab.add.active { border-style: solid; color: var(--text-primary-color, #fff); }
+  :host { display: block; min-height: 100%; background: transparent; color: var(--primary-text-color); font-family: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, sans-serif));
+    --ha-card-box-shadow: 0 1px 3px rgba(31,35,40,.10), 0 12px 30px rgba(47,111,222,.16);
+    --secondary-background-color: color-mix(in srgb, var(--primary-text-color, #1f2328) 7%, var(--card-background-color, #fff)); }
+  :host(.dark) { --card-background-color: color-mix(in srgb, #fff 12%, var(--primary-background-color, #111)); --ha-card-background: var(--card-background-color);
+    --secondary-background-color: color-mix(in srgb, #fff 19%, var(--primary-background-color, #111));
+    --ha-card-box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), 0 10px 26px rgba(0,0,0,.45); }
+  .page { min-height: 100vh; }
+
+  /* En-tête illustré */
+  .hdr { position: relative; height: 96px; overflow: hidden; background: var(--cm-sky); container-type: inline-size; }
+  .hdr .hr-scene { position: absolute; right: 24px; bottom: 10px; opacity: .9; }
+  .hdr .ground { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; background: var(--cm-ground); }
+  .hdrc { position: absolute; left: 16px; right: 24px; top: 22px; display: flex; align-items: center; gap: 12px; }
+  .hdrc .grow > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hdr-actions { margin-right: min(230px, 30cqw); flex-shrink: 0; }
+  .hdrc .menu { display: none; }
+  .page.narrow .hdrc .menu { display: inline-flex; }
+  @container (max-width: 760px) { .hdr-actions { margin-right: 0; } .hdr .hr-scene { opacity: .35; } }
+  @container (max-width: 480px) { .hdr-actions .pill { display: none; } .hdr .hr-scene { display: none; } }
+  .cm-glow { animation: cm-glow 3s ease-in-out infinite; }
+  @keyframes cm-glow { 50% { opacity: .6; } }
+  .cm-blink { animation: cm-blink 1.6s steps(1) infinite; }
+  @keyframes cm-blink { 50% { opacity: .15; } }
+  @media (prefers-reduced-motion: reduce) { .cm-glow, .cm-blink { animation: none; } }
+
+  /* Onglets */
+  .tabs { display: flex; align-items: center; overflow-x: auto; scrollbar-width: none; padding: 0 24px; background: var(--card-background-color); border-bottom: 1px solid var(--divider-color); }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; padding: 12px 4px; margin-right: 24px; font-family: inherit; font-weight: 600; font-size: 14px; color: var(--secondary-text-color); background: none; border: 0; border-bottom: 3px solid transparent; cursor: pointer; }
+  .tab:hover { color: var(--primary-text-color); }
+  .tab.on { color: var(--primary-text-color); font-weight: 700; border-bottom-color: var(--primary-color); }
   .tab ha-icon { --mdc-icon-size: 18px; }
-  .tab-sep { width: 1px; align-self: stretch; background: var(--divider-color); margin: 4px 2px; }
-  .card-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 12px; }
-  .card-head h2 { margin: 0; flex: 1; }
-  .card.inherited { border-style: dashed; }
-  .inherit { display: inline-flex; border: 1px solid var(--divider-color); border-radius: 18px; overflow: hidden; }
-  .inherit label { position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px; font-size: 13px; cursor: pointer; color: var(--secondary-text-color); }
-  .inherit label + label { border-left: 1px solid var(--divider-color); }
-  .inherit label.selected { background: var(--primary-color); color: var(--text-primary-color, #fff); }
-  .inherit label:focus-within { outline: 2px solid var(--primary-color); outline-offset: -2px; }
-  .inherit input { position: absolute; opacity: 0; pointer-events: none; }
-  .inherit ha-icon { --mdc-icon-size: 16px; }
-  .inherit-note { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: -6px 0 12px; }
-  .inherit-note ha-icon { --mdc-icon-size: 16px; color: var(--primary-color); }
-  button.link.inline { padding: 0; color: var(--primary-color); }
-  input:disabled, select:disabled { opacity: .75; cursor: default; }
-  .modes.locked .mode { cursor: default; }
-  .modes.locked .mode:not(.selected) { opacity: .55; }
-  .usage { margin: 6px 0 0; padding-left: 18px; font-size: 14px; display: flex; flex-direction: column; gap: 2px; }
+  .tab-sep { flex: none; width: 1px; height: 20px; background: var(--divider-color); margin-right: 24px; }
+  .tdot { width: 7px; height: 7px; border-radius: 50%; background: var(--cm-red); }
+
+  main { max-width: 1232px; margin: 0 auto; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; }
+  .stack { display: flex; flex-direction: column; gap: 16px; }
+  h2 { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--secondary-text-color); margin: 8px 0 0; }
+
+  /* Cartes */
+  .card { background: var(--ha-card-background, var(--card-background-color)); border-radius: 16px; box-shadow: var(--ha-card-box-shadow); }
+  .pad { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .card.inherited { box-shadow: none; border: 1px dashed var(--divider-color); background: transparent; }
+  .card.empty { flex-direction: row; align-items: center; }
+  .card-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+  .ico { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; }
+  .ico ha-icon { --mdc-icon-size: 22px; }
+  .ttl { font-weight: 700; font-size: 16px; line-height: 20px; }
+  .ttl.big { font-size: 20px; line-height: 24px; }
+  .sub { font-size: 13px; line-height: 18px; color: var(--secondary-text-color); }
+  .small { font-size: 12px; line-height: 16px; }
+  .grow { flex: 1; min-width: 0; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row.wrap { flex-wrap: wrap; }
+  .tname { font-weight: 700; font-size: 14px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tname.wrap { white-space: normal; }
+  .lname { font-size: 13px; font-weight: 600; }
+  .tstate { font-size: 12px; line-height: 16px; font-weight: 600; }
+  .pos { font-size: 13px; font-weight: 600; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 12px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .count { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; margin-left: 8px; padding: 0 6px; box-sizing: border-box; border-radius: 11px; font-size: 12px; font-weight: 600; background: var(--secondary-background-color); color: var(--secondary-text-color); vertical-align: middle; }
+  .section-hint, .mode-note { margin: 0; }
+
+  /* Choix Commune / Propre au groupe */
+  .seg { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+  .seg label { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 18px; font-size: 13px; font-weight: 500; cursor: pointer; color: var(--primary-text-color); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary-text-color, #212121) 18%, transparent); }
+  .seg label:hover { background: color-mix(in srgb, var(--primary-color) 8%, transparent); }
+  .seg label.on { color: color-mix(in srgb, var(--primary-color) 40%, var(--primary-text-color, #212121)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary-color) 60%, transparent); }
+  .seg label:focus-within { outline: 2px solid var(--primary-color); outline-offset: 1px; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg ha-icon { --mdc-icon-size: 16px; }
+
+  .note { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--primary-color) 14%, transparent); font-size: 13px; }
+  .note.red { background: var(--cm-red-bg); color: var(--cm-red); }
+  .note.green { background: var(--cm-green-bg); color: var(--cm-green); }
+  .note ha-icon { --mdc-icon-size: 18px; }
+  .note .rbtn { width: 28px; height: 28px; color: inherit; }
+
+  /* Champs */
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 16px; }
-  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .field.wide { grid-column: 1 / -1; }
-  .label { font-size: 13px; color: var(--secondary-text-color); }
-  .label em { font-style: normal; opacity: .7; }
-  input[type=text], input[type=time], input[type=number], select { font: inherit; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--divider-color); background: var(--input-fill-color, var(--secondary-background-color)); color: var(--primary-text-color); box-sizing: border-box; width: 100%; }
+  .label { font-size: 12px; font-weight: 600; color: var(--secondary-text-color); }
+  .label em { font-style: normal; font-weight: 400; opacity: .8; }
+  input[type=text], input[type=time], input[type=number], select { font: inherit; font-size: 15px; height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--divider-color); background: var(--card-background-color); color: var(--primary-text-color); box-sizing: border-box; width: 100%; }
   input:focus, select:focus { outline: 2px solid var(--primary-color); outline-offset: -1px; }
-  .with-unit { display: flex; align-items: center; gap: 6px; }
-  .unit { font-size: 13px; color: var(--secondary-text-color); white-space: nowrap; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
-  .chip { display: inline-flex; align-items: center; gap: 4px; background: var(--secondary-background-color); border-radius: 14px; padding: 4px 4px 4px 10px; font-size: 14px; }
-  .chip button { border: none; background: none; color: var(--secondary-text-color); cursor: pointer; font-size: 16px; line-height: 1; padding: 0 4px; }
-  .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 32px; position: sticky; bottom: 0; padding: 12px 0; background: var(--primary-background-color); z-index: 1; }
-  .spacer { flex: 1; }
-  button.primary, button.secondary, button.link { font: inherit; border-radius: 6px; padding: 8px 16px; cursor: pointer; }
-  button.primary { background: var(--primary-color); color: var(--text-primary-color, #fff); border: none; }
-  button.secondary { background: none; color: var(--primary-color); border: 1px solid var(--primary-color); }
-  button.link { background: none; border: none; color: var(--secondary-text-color); text-decoration: underline; padding: 8px 0; }
-  button.danger { font: inherit; border-radius: 6px; padding: 8px 12px; cursor: pointer; background: none; color: var(--error-color, #db4437); border: 1px solid var(--error-color, #db4437); display: inline-flex; align-items: center; gap: 4px; }
-  button.danger ha-icon, button.secondary ha-icon { --mdc-icon-size: 18px; }
-  button.secondary { display: inline-flex; align-items: center; gap: 4px; }
-  button.icon { border: none; background: none; color: var(--secondary-text-color); cursor: pointer; padding: 4px; border-radius: 50%; display: inline-flex; }
-  button.icon:hover { color: var(--error-color, #db4437); background: rgba(219, 68, 55, .1); }
-  button:disabled { opacity: .45; cursor: default; }
-  .count { font-size: 12px; font-weight: 400; padding: 1px 8px; border-radius: 10px; background: var(--secondary-background-color); color: var(--secondary-text-color); vertical-align: middle; }
-  .cover-list { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-  .cover-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--secondary-background-color); }
-  .cover-list .empty { padding: 8px; }
+  input:disabled, select:disabled { opacity: .7; cursor: default; }
+  .with-unit { display: flex; align-items: center; gap: 8px; }
+  .unit { font-size: 12px; color: var(--secondary-text-color); white-space: nowrap; }
   .add-row { display: flex; gap: 8px; align-items: center; }
   .add-row select { flex: 1; }
-  .intro p { margin: 0; }
-  .section-hint { margin: -6px 0 12px; }
-  .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
-  .mode { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 12px 12px 12px 40px; border: 2px solid var(--divider-color); border-radius: 10px; cursor: pointer; }
-  .mode:hover { border-color: var(--secondary-text-color); }
-  .mode.selected { border-color: var(--primary-color); background: rgba(3, 169, 244, .06); }
-  .mode input { position: absolute; left: 12px; top: 13px; margin: 0; accent-color: var(--primary-color); }
-  .mode ha-icon { position: absolute; right: 12px; top: 10px; --mdc-icon-size: 20px; color: var(--secondary-text-color); }
-  .mode.selected ha-icon { color: var(--primary-color); }
-  .mode-title { font-weight: 500; padding-right: 24px; }
-  .mode-settings { margin-top: 12px; padding: 12px; border-radius: 10px; border: 1px solid var(--primary-color); border-top-width: 3px; }
-  .mode-settings h3 { margin: 0 0 10px; }
-  .mode-note { margin: -6px 0 10px; }
+
+  /* Lignes et tuiles */
+  .rows { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .rrow { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; background: var(--cm-tile); }
+  .rows .empty { padding: 12px; border-radius: 10px; border: 1px dashed var(--divider-color); }
+  .pills { margin-top: 4px; gap: 6px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+  .tile { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 10px; background: var(--cm-tile); min-width: 0; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { display: inline-flex; align-items: center; gap: 2px; height: 32px; border-radius: 18px; padding: 0 4px 0 12px; font-weight: 500; font-size: 13px; color: var(--primary-text-color); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary-text-color, #212121) 18%, transparent); }
+  .chip.on { color: color-mix(in srgb, var(--primary-color) 40%, var(--primary-text-color, #212121)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary-color) 60%, transparent); }
+  .chip button { display: inline-flex; border: 0; background: none; color: inherit; cursor: pointer; padding: 4px; border-radius: 50%; --mdc-icon-size: 16px; }
+  .chip button:hover { background: color-mix(in srgb, var(--primary-color) 12%, transparent); }
+  .usage { list-style: none; margin: 0; padding: 0; }
+  .usage li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 10px 0; border-bottom: 1px solid var(--divider-color); }
+  .usage li:last-child { border-bottom: 0; }
+  .usage .lname { min-width: 140px; }
+
+  /* Méthode jour / nuit */
+  .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+  .mode { position: relative; display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 10px; background: var(--cm-tile); cursor: pointer; }
+  .mode:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary-color) 40%, transparent); }
+  .mode.selected { box-shadow: inset 0 0 0 2px var(--primary-color); }
+  .mode:focus-within { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+  .mode input { position: absolute; opacity: 0; pointer-events: none; }
+  .mode-text { display: flex; flex-direction: column; gap: 2px; }
+  .modes.locked .mode { cursor: default; }
+  .modes.locked .mode:not(.selected) { opacity: .55; }
+  .mode-settings { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary-color) 35%, transparent); }
+
+  /* État en direct */
   .status-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .status-head > ha-icon { --mdc-icon-size: 36px; }
-  .status-text { flex: 1; min-width: 180px; }
-  .rule { font-size: 18px; font-weight: 500; }
-  .switch { display: flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
-  .covers { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin-top: 8px; }
-  .cover { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--secondary-background-color); }
-  .cover-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
-  .cover-name { flex-basis: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  h3 { font-size: 14px; font-weight: 500; margin: 16px 0 0; color: var(--secondary-text-color); }
-  .small { font-size: 12px; }
-  .badge { font-size: 12px; padding: 1px 8px; border-radius: 10px; background: rgba(127, 127, 127, .15); }
-  .badge.ok { background: rgba(67, 160, 71, .18); }
-  .badge.info { background: rgba(3, 155, 229, .18); }
-  .badge.warn { background: rgba(255, 166, 0, .22); }
-  .badge.error { background: rgba(219, 68, 55, .2); }
-  .why { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin-top: 12px; }
-  .fact { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--divider-color); display: flex; flex-direction: column; gap: 2px; }
+  .status-text { min-width: 200px; }
+  .swl { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+  .why { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+  .fact { padding: 12px; border-radius: 10px; background: var(--cm-tile); display: flex; flex-direction: column; gap: 2px; }
   .fact.dim { opacity: .7; }
-  .fact.hot { border-color: var(--error-color, #db4437); }
-  .fact-title { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--secondary-text-color); }
-  .fact-title ha-icon { --mdc-icon-size: 16px; }
-  .fact-value { font-size: 16px; font-weight: 500; margin-bottom: 2px; }
-  .muted { color: var(--secondary-text-color); font-size: 14px; }
-  .banner { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; margin: 12px 0 0; background: rgba(255, 166, 0, .15); }
-  #message .banner { margin: 0 0 16px; }
-  .banner.ok { background: rgba(67, 160, 71, .15); }
-  .banner.error { background: rgba(219, 68, 55, .15); }
-  .banner .close { margin-left: auto; border: none; background: none; cursor: pointer; font-size: 18px; color: inherit; }
-  input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--primary-color); cursor: pointer; }
+  .fact.hot { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cm-red) 50%, transparent); }
+  .fact-title { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--secondary-text-color); margin-bottom: 6px; }
+  .fact-title .ico ha-icon { --mdc-icon-size: 16px; }
+  .fact-value { font-size: 16px; font-weight: 700; margin-bottom: 2px; }
+
+  /* Boutons : contour sur fond transparent ; l'action principale par sa couleur d'accent, la destructive en rouge. */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: 18px; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--primary-text-color, #212121) 18%, transparent); background: transparent; color: var(--primary-text-color); font-family: inherit; font-weight: 500; font-size: 13px; cursor: pointer; white-space: nowrap; }
+  .btn:not([disabled]):hover { background: color-mix(in srgb, var(--primary-color) 8%, transparent); border-color: color-mix(in srgb, var(--primary-color) 40%, transparent); }
+  .btn.primary { border-color: color-mix(in srgb, var(--primary-color) 60%, transparent); color: color-mix(in srgb, var(--primary-color) 40%, var(--primary-text-color, #212121)); }
+  .btn.red { border-color: color-mix(in srgb, var(--cm-red) 60%, transparent); color: color-mix(in srgb, var(--cm-red) 40%, var(--primary-text-color, #212121)); }
+  .btn.red:not([disabled]):hover { background: color-mix(in srgb, var(--cm-red) 8%, transparent); }
+  .btn ha-icon { --mdc-icon-size: 16px; }
+  .btn[disabled] { opacity: .5; cursor: default; }
+  .rbtn { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--divider-color); background: color-mix(in srgb, var(--card-background-color) 70%, transparent); color: var(--primary-text-color); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; flex: none; }
+  .rbtn.on { color: var(--primary-color); border-color: color-mix(in srgb, var(--primary-color) 60%, transparent); }
+  .rbtn.plain { border: 0; background: transparent; color: var(--secondary-text-color); }
+  .rbtn.plain:hover { background: color-mix(in srgb, var(--primary-text-color, #212121) 8%, transparent); }
+  .rbtn ha-icon { --mdc-icon-size: 18px; }
+  .link { background: none; border: 0; color: var(--primary-color); font-family: inherit; font-weight: 600; font-size: 13px; padding: 8px 4px; cursor: pointer; }
+
+  /* Interrupteur */
+  .sw { position: relative; display: inline-block; width: 40px; height: 24px; flex: none; }
+  .sw input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+  .sw input:disabled { cursor: default; }
+  .sw span { position: absolute; inset: 0; border-radius: 12px; background: var(--divider-color); pointer-events: none; transition: background .15s; }
+  .sw span::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: left .15s; }
+  .sw input:checked + span { background: var(--primary-color); }
+  .sw input:checked + span::after { left: 19px; }
+  .sw input:focus-visible + span { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+
+  /* Barre d'enregistrement collante */
+  .savebar { position: sticky; bottom: 12px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 12px; background: var(--ha-card-background, var(--card-background-color, #fff)); box-shadow: 0 0 0 1px var(--divider-color); }
+  .savebar.dirty { box-shadow: 0 4px 16px rgba(0, 0, 0, .18); border: 1px solid color-mix(in srgb, var(--primary-color) 40%, transparent); }
+  .savebar .grow { font-size: 13px; color: var(--secondary-text-color); }
+  .savebar.dirty .grow { font-size: 14px; font-weight: 500; color: var(--primary-text-color); }
+  @media (max-width: 600px) { main { padding: 16px; } .tabs { padding: 0 16px; } .savebar .grow { flex-basis: 100%; order: -1; } }
 `;
 
 customElements.define("cover-manager-panel", CoverManagerPanel);
+
