@@ -16,7 +16,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import *  # noqa: F403
-from .const import DEFAULTS, DOMAIN
+from .const import DEFAULTS, DOMAIN, INHERITABLE_KEYS, INHERITABLE_SECTIONS
 
 
 def _num(min_, max_, step=1, unit=None):
@@ -34,38 +34,52 @@ def _suggest(o, key):
     return {"suggested_value": o.get(key)}
 
 
-def _options_schema(o: dict) -> vol.Schema:
+def _options_fields(o: dict) -> dict:
     d = lambda k: o.get(k, DEFAULTS[k])  # noqa: E731
+    return {
+        vol.Required(CONF_COVERS, default=o.get(CONF_COVERS, [])): EntitySelector(
+            EntitySelectorConfig(domain="cover", multiple=True)
+        ),
+        vol.Required(CONF_OPEN_TIME, default=d(CONF_OPEN_TIME)): TimeSelector(),
+        vol.Required(CONF_CLOSE_TIME, default=d(CONF_CLOSE_TIME)): TimeSelector(),
+        vol.Optional(CONF_OPEN_TIME_WE, description=_suggest(o, CONF_OPEN_TIME_WE)): TimeSelector(),
+        vol.Optional(CONF_CLOSE_TIME_WE, description=_suggest(o, CONF_CLOSE_TIME_WE)): TimeSelector(),
+        vol.Optional(CONF_LUX_SENSOR, description=_suggest(o, CONF_LUX_SENSOR)): EntitySelector(
+            EntitySelectorConfig(domain="sensor", device_class="illuminance")
+        ),
+        vol.Optional(CONF_LUX_OPEN, default=d(CONF_LUX_OPEN)): _num(0, 100000, 10, "lx"),
+        vol.Optional(CONF_LUX_CLOSE, default=d(CONF_LUX_CLOSE)): _num(0, 100000, 10, "lx"),
+        vol.Optional(CONF_LUX_DELAY, default=d(CONF_LUX_DELAY)): _num(0, 120, 1, "min"),
+        vol.Optional(CONF_SUN_MODE, default=d(CONF_SUN_MODE)): BooleanSelector(),
+        vol.Optional(CONF_SUNRISE_OFFSET, default=d(CONF_SUNRISE_OFFSET)): _num(-240, 240, 1, "min"),
+        vol.Optional(CONF_SUNSET_OFFSET, default=d(CONF_SUNSET_OFFSET)): _num(-240, 240, 1, "min"),
+        vol.Optional(CONF_WEATHER, description=_suggest(o, CONF_WEATHER)): EntitySelector(
+            EntitySelectorConfig(domain="weather")
+        ),
+        vol.Optional(CONF_HEAT_THRESHOLD, default=d(CONF_HEAT_THRESHOLD)): _num(10, 45, 0.5, "°C"),
+        vol.Optional(CONF_HEAT_POSITION, default=d(CONF_HEAT_POSITION)): _num(0, 100, 5, "%"),
+        vol.Optional(CONF_AZIMUTH_MIN, default=d(CONF_AZIMUTH_MIN)): _num(0, 360, 1, "°"),
+        vol.Optional(CONF_AZIMUTH_MAX, default=d(CONF_AZIMUTH_MAX)): _num(0, 360, 1, "°"),
+        vol.Optional(CONF_MIN_ELEVATION, default=d(CONF_MIN_ELEVATION)): _num(0, 90, 1, "°"),
+        vol.Optional(CONF_WINDOW_SENSORS, description=_suggest(o, CONF_WINDOW_SENSORS)): EntitySelector(
+            EntitySelectorConfig(domain="binary_sensor", multiple=True)
+        ),
+        # Sections héritées de la configuration commune (désactivé par défaut).
+        **{
+            vol.Optional(flag, default=o.get(flag, False)): BooleanSelector()
+            for flag in INHERITABLE_SECTIONS
+        },
+    }
+
+
+def _options_schema(o: dict) -> vol.Schema:
+    return vol.Schema(_options_fields(o))
+
+
+def _central_schema(o: dict) -> vol.Schema:
+    """Configuration commune : uniquement les réglages héritables."""
     return vol.Schema(
-        {
-            vol.Required(CONF_COVERS, default=o.get(CONF_COVERS, [])): EntitySelector(
-                EntitySelectorConfig(domain="cover", multiple=True)
-            ),
-            vol.Required(CONF_OPEN_TIME, default=d(CONF_OPEN_TIME)): TimeSelector(),
-            vol.Required(CONF_CLOSE_TIME, default=d(CONF_CLOSE_TIME)): TimeSelector(),
-            vol.Optional(CONF_OPEN_TIME_WE, description=_suggest(o, CONF_OPEN_TIME_WE)): TimeSelector(),
-            vol.Optional(CONF_CLOSE_TIME_WE, description=_suggest(o, CONF_CLOSE_TIME_WE)): TimeSelector(),
-            vol.Optional(CONF_LUX_SENSOR, description=_suggest(o, CONF_LUX_SENSOR)): EntitySelector(
-                EntitySelectorConfig(domain="sensor", device_class="illuminance")
-            ),
-            vol.Optional(CONF_LUX_OPEN, default=d(CONF_LUX_OPEN)): _num(0, 100000, 10, "lx"),
-            vol.Optional(CONF_LUX_CLOSE, default=d(CONF_LUX_CLOSE)): _num(0, 100000, 10, "lx"),
-            vol.Optional(CONF_LUX_DELAY, default=d(CONF_LUX_DELAY)): _num(0, 120, 1, "min"),
-            vol.Optional(CONF_SUN_MODE, default=d(CONF_SUN_MODE)): BooleanSelector(),
-            vol.Optional(CONF_SUNRISE_OFFSET, default=d(CONF_SUNRISE_OFFSET)): _num(-240, 240, 1, "min"),
-            vol.Optional(CONF_SUNSET_OFFSET, default=d(CONF_SUNSET_OFFSET)): _num(-240, 240, 1, "min"),
-            vol.Optional(CONF_WEATHER, description=_suggest(o, CONF_WEATHER)): EntitySelector(
-                EntitySelectorConfig(domain="weather")
-            ),
-            vol.Optional(CONF_HEAT_THRESHOLD, default=d(CONF_HEAT_THRESHOLD)): _num(10, 45, 0.5, "°C"),
-            vol.Optional(CONF_HEAT_POSITION, default=d(CONF_HEAT_POSITION)): _num(0, 100, 5, "%"),
-            vol.Optional(CONF_AZIMUTH_MIN, default=d(CONF_AZIMUTH_MIN)): _num(0, 360, 1, "°"),
-            vol.Optional(CONF_AZIMUTH_MAX, default=d(CONF_AZIMUTH_MAX)): _num(0, 360, 1, "°"),
-            vol.Optional(CONF_MIN_ELEVATION, default=d(CONF_MIN_ELEVATION)): _num(0, 90, 1, "°"),
-            vol.Optional(CONF_WINDOW_SENSORS, description=_suggest(o, CONF_WINDOW_SENSORS)): EntitySelector(
-                EntitySelectorConfig(domain="binary_sensor", multiple=True)
-            ),
-        }
+        {k: v for k, v in _options_fields(o).items() if k.schema in INHERITABLE_KEYS}
     )
 
 

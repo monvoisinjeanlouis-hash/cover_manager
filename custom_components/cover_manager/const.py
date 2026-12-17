@@ -23,6 +23,28 @@ CONF_AZIMUTH_MAX = "azimuth_max"
 CONF_MIN_ELEVATION = "min_elevation"
 CONF_WINDOW_SENSORS = "window_sensors"
 
+# Configuration commune : chaque groupe hérite, section par section, des
+# réglages centraux ou garde les siens. Le nom, les volets, l'orientation de la
+# façade (azimut) et les capteurs d'ouverture restent propres à chaque groupe.
+CONF_INHERIT_SCHEDULE = "inherit_schedule"
+CONF_INHERIT_DAYNIGHT = "inherit_daynight"
+CONF_INHERIT_HEAT = "inherit_heat"
+INHERITABLE_SECTIONS = {
+    CONF_INHERIT_SCHEDULE: (
+        CONF_OPEN_TIME, CONF_CLOSE_TIME, CONF_OPEN_TIME_WE, CONF_CLOSE_TIME_WE,
+    ),
+    CONF_INHERIT_DAYNIGHT: (
+        CONF_SUN_MODE, CONF_SUNRISE_OFFSET, CONF_SUNSET_OFFSET,
+        CONF_LUX_SENSOR, CONF_LUX_OPEN, CONF_LUX_CLOSE, CONF_LUX_DELAY,
+    ),
+    CONF_INHERIT_HEAT: (
+        CONF_WEATHER, CONF_HEAT_THRESHOLD, CONF_HEAT_POSITION, CONF_MIN_ELEVATION,
+    ),
+}
+INHERITABLE_KEYS = frozenset(k for keys in INHERITABLE_SECTIONS.values() for k in keys)
+# Configuration commune chargée en mémoire, lue par chaque coordinateur.
+DATA_CENTRAL = "cover_manager_central"
+
 DEFAULTS = {
     CONF_OPEN_TIME: "08:00:00",
     CONF_CLOSE_TIME: "20:00:00",

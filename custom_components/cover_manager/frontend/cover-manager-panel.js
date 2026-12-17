@@ -30,6 +30,7 @@ const COVER_STATUS = {
 };
 
 // Description des champs, regroupés par section ; mêmes clés que les options natives.
+// `inherit` : drapeau qui fait hériter la section de la configuration commune.
 const SECTIONS = [
   {
     title: "Général",
@@ -45,6 +46,7 @@ const SECTIONS = [
   },
   {
     title: "Horaires",
+    inherit: "inherit_schedule",
     description: "Les volets ne peuvent être ouverts qu'entre l'heure d'ouverture et l'heure de fermeture ; en dehors, ils sont fermés. "
       + "La méthode jour et nuit peut ouvrir plus tard ou fermer plus tôt, jamais au-delà de cette plage. "
       + "Le samedi et le dimanche, les horaires du week-end remplacent ceux de la semaine s'ils sont renseignés.",
@@ -59,6 +61,7 @@ const SECTIONS = [
     // Trois façons exclusives de distinguer le jour de la nuit : seuls les
     // réglages de la méthode choisie sont affichés (voir DAYNIGHT_MODES).
     title: "Jour et nuit",
+    inherit: "inherit_daynight",
     daynight: true,
     fields: [
       { key: "sun_mode", type: "hidden" },
@@ -72,17 +75,24 @@ const SECTIONS = [
   },
   {
     title: "Chaleur et soleil",
+    inherit: "inherit_heat",
     description: "Si la température maximale prévue aujourd'hui atteint le seuil, les volets se ferment à la position choisie "
-      + "dès que le soleil est dans l'axe de la façade (entre l'azimut min et max) et assez haut (élévation minimale). "
-      + "Ils se rouvrent quand le soleil quitte la façade. Ne s'applique que de jour, et seulement si une entité météo est choisie. "
-      + "Repère d'azimut : 90° est, 180° sud, 270° ouest.",
+      + "dès que le soleil est dans l'axe de la façade (voir l'orientation, propre à chaque groupe) et assez haut (élévation minimale). "
+      + "Ils se rouvrent quand le soleil quitte la façade. Ne s'applique que de jour, et seulement si une entité météo est choisie.",
     fields: [
       { key: "weather_entity", label: "Prévisions météo", type: "entity", domain: "weather" },
       { key: "heat_threshold", label: "Seuil de journée chaude", type: "number", min: 10, max: 45, step: 0.5, unit: "°C max prévu" },
       { key: "heat_position", label: "Position en cas de chaleur", type: "number", min: 0, max: 100, step: 5, unit: "% ouvert" },
+      { key: "min_elevation", label: "Élévation solaire minimale", type: "number", min: 0, max: 90, step: 1, unit: "°" },
+    ],
+  },
+  {
+    title: "Orientation de la façade",
+    description: "Plage d'azimut du soleil dans laquelle il éclaire cette façade, utilisée par la protection chaleur. "
+      + "Repère : 90° est, 180° sud, 270° ouest.",
+    fields: [
       { key: "azimuth_min", label: "Azimut solaire min de la façade", type: "number", min: 0, max: 360, step: 1, unit: "°" },
       { key: "azimuth_max", label: "Azimut solaire max de la façade", type: "number", min: 0, max: 360, step: 1, unit: "°" },
-      { key: "min_elevation", label: "Élévation solaire minimale", type: "number", min: 0, max: 90, step: 1, unit: "°" },
     ],
   },
   {
@@ -92,6 +102,11 @@ const SECTIONS = [
     ],
   },
 ];
+
+// Réglages de chaque section héritable, indexés par drapeau d'héritage.
+const INHERIT_KEYS = Object.fromEntries(
+  SECTIONS.filter((s) => s.inherit).map((s) => [s.inherit, s.fields.map((f) => f.key)]),
+);
 
 const DAYNIGHT_MODES = [
   {
@@ -121,8 +136,11 @@ class CoverManagerPanel extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this._entries = null;
     this._selected = null;
-    // "edit" : groupe sélectionné ; "create" : formulaire de création d'un groupe.
+    // "edit" : groupe sélectionné ; "create" : formulaire de création d'un groupe ;
+    // "central" : configuration commune dont les groupes peuvent hériter.
     this._mode = "edit";
+    // Réglages propres mis de côté quand une section passe en héritage.
+    this._stash = {};
     this._draft = null;
     this._dirty = false;
     this._settings = null;
@@ -164,7 +182,7 @@ class CoverManagerPanel extends HTMLElement {
         this._selected = entries[0]?.entry_id ?? null;
       }
       if (this._mode === "create" && keepSelection) return this._render();
-      this._mode = "edit";
+      if (!(this._mode === "central" && keepSelection)) this._mode = "edit";
       this._resetDraft();
     } catch (err) {
       this._entries = [];
@@ -177,7 +195,21 @@ class CoverManagerPanel extends HTMLElement {
     return this._entries?.find((e) => e.entry_id === this._selected) ?? null;
   }
 
+  // Valeurs de la configuration commune, complétées par les valeurs par défaut.
+  _centralValues() {
+    return { ...(this._settings?.defaults || {}), ...(this._settings?.central || {}) };
+  }
+
   _resetDraft() {
+    this._stash = {};
+    if (this._mode === "central") {
+      this._draft = structuredClone(this._centralValues());
+      this._draft._daynight = dayNightMode(this._draft);
+      this._luxMemo = this._draft.lux_sensor || "";
+      this._original = [];
+      this._dirty = false;
+      return;
+    }
     const entry = this._entry;
     this._draft = entry ? { title: entry.title, ...structuredClone(entry.options) } : null;
     if (this._draft) this._draft._daynight = dayNightMode(this._draft);
@@ -190,12 +222,47 @@ class CoverManagerPanel extends HTMLElement {
   _startCreate() {
     if (this._dirty && !confirm("Abandonner les modifications non enregistrées ?")) return;
     this._mode = "create";
-    this._draft = { title: "", covers: [], ...structuredClone(this._settings?.defaults || {}) };
+    // Un nouveau groupe hérite par défaut de toute la configuration commune.
+    this._draft = {
+      title: "", covers: [], ...structuredClone(this._settings?.defaults || {}),
+      ...Object.fromEntries(Object.keys(INHERIT_KEYS).map((flag) => [flag, true])),
+    };
+    this._stash = {};
     this._draft._daynight = dayNightMode(this._draft);
     this._luxMemo = "";
     this._original = [];
     this._dirty = false;
     this._message = null;
+    this._render();
+  }
+
+  _startCentral() {
+    if (this._mode === "central") return;
+    if (this._dirty && !confirm("Abandonner les modifications non enregistrées ?")) return;
+    this._mode = "central";
+    this._message = null;
+    this._resetDraft();
+    this._render();
+  }
+
+  // Hérite d'une section ou la personnalise. En personnalisant, on repart des
+  // réglages propres mis de côté, sinon des valeurs communes.
+  _setInherit(flag, on) {
+    const d = this._draft;
+    if (!!d[flag] === on) return;
+    const keys = INHERIT_KEYS[flag];
+    if (on) {
+      this._stash[flag] = Object.fromEntries(keys.map((k) => [k, d[k]]));
+    } else {
+      const central = this._centralValues();
+      Object.assign(d, this._stash[flag] ?? Object.fromEntries(keys.map((k) => [k, central[k] ?? ""])));
+      if (flag === "inherit_daynight") {
+        d._daynight = dayNightMode(d);
+        if (d.lux_sensor) this._luxMemo = d.lux_sensor;
+      }
+    }
+    d[flag] = on;
+    this._dirty = true;
     this._render();
   }
 
@@ -208,8 +275,10 @@ class CoverManagerPanel extends HTMLElement {
   // Options à envoyer au serveur, au format du formulaire natif.
   _collectOptions() {
     const { title, ...raw } = this._draft;
+    const central = this._mode === "central";
     const options = {};
     for (const section of SECTIONS) {
+      if (central && !section.inherit) continue;
       for (const f of section.fields) {
         if (f.key === "title") continue;
         const v = raw[f.key];
@@ -218,10 +287,37 @@ class CoverManagerPanel extends HTMLElement {
         options[f.key] = f.type === "time" && /^\d{2}:\d{2}$/.test(v) ? `${v}:00` : v;
       }
     }
+    if (!central) for (const flag of Object.keys(INHERIT_KEYS)) options[flag] = !!raw[flag];
     return { title: (title || "").trim(), options };
   }
 
+  async _saveCentral() {
+    const { options } = this._collectOptions();
+    if (this._draft._daynight === "lux" && !options.lux_sensor) {
+      this._flash("Choisissez le capteur de luminosité, ou une autre méthode jour/nuit.", true);
+      return;
+    }
+    this._busy = true;
+    this._render();
+    try {
+      const result = await this._hass.callWS({ type: "cover_manager/central/update", options });
+      this._settings = { ...this._settings, central: result.central };
+      this._dirty = false;
+      this._message = {
+        text: result.reloaded.length
+          ? `Configuration commune enregistrée ; groupes rechargés : ${result.reloaded.join(", ")}.`
+          : "Configuration commune enregistrée. Aucun groupe n'en hérite pour l'instant.",
+      };
+      setTimeout(() => this._load(), 800);
+    } catch (err) {
+      this._message = { error: true, text: `Enregistrement refusé : ${err.message || err}` };
+    }
+    this._busy = false;
+    this._render();
+  }
+
   async _save() {
+    if (this._mode === "central") return this._saveCentral();
     const creating = this._mode === "create";
     const { title, options } = this._collectOptions();
     if (!title) {
@@ -232,7 +328,7 @@ class CoverManagerPanel extends HTMLElement {
       this._flash("Ajoutez au moins un volet au groupe.", true);
       return;
     }
-    if (this._draft._daynight === "lux" && !options.lux_sensor) {
+    if (this._draft._daynight === "lux" && !options.inherit_daynight && !options.lux_sensor) {
       this._flash("Choisissez le capteur de luminosité, ou une autre méthode jour/nuit.", true);
       return;
     }
@@ -345,12 +441,17 @@ class CoverManagerPanel extends HTMLElement {
       <div class="content">
         <div id="message"></div>
         <div class="tabs">
+          <button class="tab central ${this._mode === "central" ? "active" : ""}" id="central" title="Réglages dont les groupes peuvent hériter">
+            <ha-icon icon="mdi:file-tree-outline"></ha-icon> Configuration commune</button>
+          <span class="tab-sep"></span>
           ${this._entries
             .map((e) => `<button class="tab ${this._mode === "edit" && e.entry_id === this._selected ? "active" : ""}" data-entry="${esc(e.entry_id)}">${esc(e.title)}</button>`)
             .join("")}
           <button class="tab add ${this._mode === "create" ? "active" : ""}" id="add"><ha-icon icon="mdi:plus"></ha-icon> Nouveau groupe</button>
         </div>
-        ${this._mode === "create"
+        ${this._mode === "central"
+          ? this._centralView()
+          : this._mode === "create"
           ? this._createView()
           : entry ? this._entryView(entry) : `<div class="card"><p>Aucun groupe configuré. Cliquez sur « Nouveau groupe » pour commencer.</p></div>`}
       </div>`;
@@ -386,19 +487,17 @@ class CoverManagerPanel extends HTMLElement {
     this._render();
   }
 
-  _dayNightSection(s) {
-    const mode = this._draft._daynight;
+  _dayNightBody(s, src, locked) {
+    const mode = locked ? dayNightMode(src) : this._draft._daynight;
     const fields = s.fields.filter((f) => f.mode === mode);
     const choice = DAYNIGHT_MODES.find((m) => m.id === mode);
     return `
-      <div class="card">
-        <h2>${esc(s.title)}</h2>
         <p class="muted small section-hint">Choisissez <strong>une seule</strong> méthode pour savoir s'il fait jour.
           Dans tous les cas, les volets restent fermés hors de la plage horaire.</p>
-        <div class="modes" role="radiogroup" aria-label="Méthode jour et nuit">
+        <div class="modes ${locked ? "locked" : ""}" role="radiogroup" aria-label="Méthode jour et nuit">
           ${DAYNIGHT_MODES.map((m) => `
             <label class="mode ${m.id === mode ? "selected" : ""}">
-              <input type="radio" name="daynight" value="${m.id}" ${m.id === mode ? "checked" : ""}>
+              <input type="radio" name="daynight" value="${m.id}" ${m.id === mode ? "checked" : ""} ${locked ? "disabled" : ""}>
               <ha-icon icon="${m.icon}"></ha-icon>
               <span class="mode-title">${esc(m.title)}</span>
               <span class="muted small">${esc(m.text)}</span>
@@ -408,18 +507,75 @@ class CoverManagerPanel extends HTMLElement {
           <div class="mode-settings">
             <h3>Réglages : ${esc(choice.title.toLowerCase())}</h3>
             ${choice.note ? `<p class="muted small mode-note">${esc(choice.note)}</p>` : ""}
-            <div class="grid">${fields.map((f) => this._field(f)).join("")}</div>
-          </div>` : `<p class="muted small">Aucun autre réglage : seules les heures de la section Horaires comptent.</p>`}
-      </div>`;
+            <div class="grid">${fields.map((f) => this._field(f, src, locked)).join("")}</div>
+          </div>` : `<p class="muted small">Aucun autre réglage : seules les heures de la section Horaires comptent.</p>`}`;
+  }
+
+  // Section héritée de la configuration commune dans le groupe affiché.
+  _locked(s) {
+    return this._mode !== "central" && !!s.inherit && !!this._draft[s.inherit];
+  }
+
+  _inheritToggle(s) {
+    const on = !!this._draft[s.inherit];
+    const option = (value, icon, text, title) => `
+      <label class="${(value === "1") === on ? "selected" : ""}" title="${esc(title)}">
+        <input type="radio" name="${s.inherit}" value="${value}" data-inherit="${s.inherit}" ${(value === "1") === on ? "checked" : ""}>
+        <ha-icon icon="${icon}"></ha-icon>${esc(text)}</label>`;
+    return `<div class="inherit" role="radiogroup" aria-label="Origine des réglages : ${esc(s.title)}">
+      ${option("1", "mdi:link-variant", "Commune", "Reprendre les réglages de la configuration commune")}
+      ${option("0", "mdi:pencil-outline", "Propre au groupe", "Régler cette section pour ce groupe uniquement")}
+    </div>`;
   }
 
   _sections() {
-    return SECTIONS.map((s) => s.daynight ? this._dayNightSection(s) : `
-      <div class="card">
-        <h2>${esc(s.title)}${s.fields[0].type === "covers" ? ` <span class="count">${(this._draft.covers || []).length}</span>` : ""}</h2>
+    const list = this._mode === "central" ? SECTIONS.filter((s) => s.inherit) : SECTIONS;
+    return list.map((s) => {
+      const locked = this._locked(s);
+      const src = locked ? this._centralValues() : this._draft;
+      const count = s.fields[0].type === "covers" ? ` <span class="count">${(this._draft.covers || []).length}</span>` : "";
+      const body = s.daynight ? this._dayNightBody(s, src, locked) : `
         ${s.description ? `<p class="muted small section-hint">${esc(s.description)}</p>` : ""}
-        <div class="grid">${s.fields.map((f) => this._field(f)).join("")}</div>
-      </div>`).join("");
+        <div class="grid">${s.fields.map((f) => this._field(f, src, locked)).join("")}</div>`;
+      return `
+      <div class="card ${locked ? "inherited" : ""}">
+        <div class="card-head">
+          <h2>${esc(s.title)}${count}</h2>
+          ${this._mode !== "central" && s.inherit ? this._inheritToggle(s) : ""}
+        </div>
+        ${locked ? `<p class="muted small inherit-note"><ha-icon icon="mdi:link-variant"></ha-icon>
+          Valeurs de la configuration commune, en lecture seule ici.
+          <button type="button" class="link inline" data-goto-central>Modifier la configuration commune</button></p>` : ""}
+        ${body}
+      </div>`;
+    }).join("");
+  }
+
+  _centralView() {
+    const usage = SECTIONS.filter((s) => s.inherit).map((s) => {
+      const users = this._entries.filter((e) => e.options[s.inherit]).map((e) => e.title);
+      return `<li><strong>${esc(s.title)}</strong> : ${users.length ? esc(users.join(", ")) : `<span class="muted">aucun groupe</span>`}</li>`;
+    }).join("");
+    return `
+      <div class="card intro">
+        <h2>Configuration commune</h2>
+        <p class="muted">Réglages partagés par les groupes. Dans chaque groupe, les sections Horaires, Jour et nuit,
+        et Chaleur et soleil peuvent reprendre ces valeurs (« Commune ») ou garder les leurs (« Propre au groupe »).
+        Le nom, les volets, l'orientation de la façade et les capteurs d'ouverture restent propres à chaque groupe.</p>
+        <h3>Groupes qui en héritent</h3>
+        <ul class="usage">${usage}</ul>
+      </div>
+      <form id="form">
+        ${this._sections()}
+        <div class="actions">
+          <span class="spacer"></span>
+          ${this._dirty ? `<span class="muted small">Modifications non enregistrées</span>` : ""}
+          <button type="button" class="secondary" id="cancel" ${this._dirty ? "" : "disabled"}>Annuler</button>
+          <button type="submit" class="primary" ${this._dirty && !this._busy ? "" : "disabled"}>
+            ${this._busy ? "Enregistrement…" : "Enregistrer"}
+          </button>
+        </div>
+      </form>`;
   }
 
   _createView() {
@@ -514,24 +670,25 @@ class CoverManagerPanel extends HTMLElement {
       </div></div>`;
   }
 
-  _field(f) {
-    const v = this._draft[f.key];
+  _field(f, src = this._draft, locked = false) {
+    const v = src[f.key];
+    const dis = locked ? "disabled" : "";
     const label = `<span class="label">${esc(f.label)}${f.required ? " *" : ""}${f.hint ? ` <em>${esc(f.hint)}</em>` : ""}</span>`;
     switch (f.type) {
       case "text":
-        return `<label class="field">${label}<input type="text" data-key="${f.key}" value="${esc(v)}" required></label>`;
+        return `<label class="field">${label}<input type="text" data-key="${f.key}" value="${esc(v)}" required ${dis}></label>`;
       case "time":
-        return `<label class="field">${label}<input type="time" step="60" data-key="${f.key}" value="${esc((v || "").slice(0, 5))}" ${f.required ? "required" : ""}></label>`;
+        return `<label class="field">${label}<input type="time" step="60" data-key="${f.key}" value="${esc((v || "").slice(0, 5))}" ${f.required ? "required" : ""} ${dis}></label>`;
       case "boolean":
-        return `<label class="field wide">${label}<span><input type="checkbox" data-key="${f.key}" data-bool ${v ? "checked" : ""}></span></label>`;
+        return `<label class="field wide">${label}<span><input type="checkbox" data-key="${f.key}" data-bool ${v ? "checked" : ""} ${dis}></span></label>`;
       case "number":
         return `<label class="field">${label}<span class="with-unit">
-          <input type="number" data-key="${f.key}" data-number min="${f.min}" max="${f.max}" step="${f.step}" value="${esc(v)}">
+          <input type="number" data-key="${f.key}" data-number min="${f.min}" max="${f.max}" step="${f.step}" value="${esc(v)}" ${dis}>
           <span class="unit">${esc(f.unit)}</span></span></label>`;
       case "entity": {
         const options = this._candidates(f);
         if (v && !options.includes(v)) options.unshift(v);
-        return `<label class="field wide">${label}<select data-key="${f.key}">
+        return `<label class="field wide">${label}<select data-key="${f.key}" ${dis}>
           <option value="">— Aucun —</option>
           ${options.map((id) => `<option value="${esc(id)}" ${id === v ? "selected" : ""}>${esc(this._name(id))} (${esc(id)})</option>`).join("")}
         </select></label>`;
@@ -585,7 +742,7 @@ class CoverManagerPanel extends HTMLElement {
         <button class="secondary" id="reapply" title="Oublie les cibles mémorisées et renvoie la cible courante, même aux volets déplacés à la main">Réappliquer</button>
       </div>
       ${blocked.length ? `<div class="banner">Fermeture bloquée par : ${blocked.map((id) => esc(this._name(id))).join(", ")}</div>` : ""}
-      ${this._why(sensor?.attributes.details || {}, entry.options)}
+      ${this._why(sensor?.attributes.details || {}, entry.effective || entry.options)}
       <h3>Volets</h3>
       <div class="covers">
         ${covers.map((id) => {
@@ -721,6 +878,11 @@ class CoverManagerPanel extends HTMLElement {
     }
     root.getElementById("sidebar")?.addEventListener("change", (ev) => this._toggleSidebar(ev.target.checked));
     root.getElementById("add")?.addEventListener("click", () => this._startCreate());
+    root.getElementById("central")?.addEventListener("click", () => this._startCentral());
+    root.querySelectorAll("[data-goto-central]").forEach((btn) => btn.addEventListener("click", () => this._startCentral()));
+    root.querySelectorAll("input[data-inherit]").forEach((radio) =>
+      radio.addEventListener("change", () => radio.checked && this._setInherit(radio.dataset.inherit, radio.value === "1"))
+    );
     root.getElementById("native")?.addEventListener("click", () => this._navigate("/config/integrations/integration/cover_manager"));
     root.getElementById("delete")?.addEventListener("click", () => this._delete());
     root.querySelectorAll("input[name=daynight]").forEach((radio) =>
@@ -803,6 +965,24 @@ const STYLE = `
   .tab.add { border-style: dashed; color: var(--primary-color); }
   .tab.add.active { border-style: solid; color: var(--text-primary-color, #fff); }
   .tab ha-icon { --mdc-icon-size: 18px; }
+  .tab-sep { width: 1px; align-self: stretch; background: var(--divider-color); margin: 4px 2px; }
+  .card-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 12px; }
+  .card-head h2 { margin: 0; flex: 1; }
+  .card.inherited { border-style: dashed; }
+  .inherit { display: inline-flex; border: 1px solid var(--divider-color); border-radius: 18px; overflow: hidden; }
+  .inherit label { position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px; font-size: 13px; cursor: pointer; color: var(--secondary-text-color); }
+  .inherit label + label { border-left: 1px solid var(--divider-color); }
+  .inherit label.selected { background: var(--primary-color); color: var(--text-primary-color, #fff); }
+  .inherit label:focus-within { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+  .inherit input { position: absolute; opacity: 0; pointer-events: none; }
+  .inherit ha-icon { --mdc-icon-size: 16px; }
+  .inherit-note { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: -6px 0 12px; }
+  .inherit-note ha-icon { --mdc-icon-size: 16px; color: var(--primary-color); }
+  button.link.inline { padding: 0; color: var(--primary-color); }
+  input:disabled, select:disabled { opacity: .75; cursor: default; }
+  .modes.locked .mode { cursor: default; }
+  .modes.locked .mode:not(.selected) { opacity: .55; }
+  .usage { margin: 6px 0 0; padding-left: 18px; font-size: 14px; display: flex; flex-direction: column; gap: 2px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 16px; }
   .field { display: flex; flex-direction: column; gap: 4px; }
   .field.wide { grid-column: 1 / -1; }

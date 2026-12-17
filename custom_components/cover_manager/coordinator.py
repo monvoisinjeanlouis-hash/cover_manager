@@ -17,12 +17,41 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .const import *  # noqa: F403
-from .const import DEFAULTS, DOMAIN, FORECAST_REFRESH, HEAT_HYSTERESIS
+from .const import (
+    DATA_CENTRAL,
+    DEFAULTS,
+    DOMAIN,
+    FORECAST_REFRESH,
+    HEAT_HYSTERESIS,
+    INHERITABLE_SECTIONS,
+)
 
 # Un ordre envoyé récemment explique qu'un volet ne soit pas encore à la cible.
 ORDER_GRACE = timedelta(minutes=2)
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def resolve_options(own: dict, central: dict) -> dict:
+    """Options effectives d'un groupe : ses propres réglages, complétés par les
+    sections héritées de la configuration commune.
+
+    Une section héritée remplace entièrement celle du groupe : une option
+    facultative absente de la configuration commune (capteur, horaires du
+    week-end…) est aussi absente du résultat.
+    """
+    result = {**DEFAULTS, **own}
+    for flag, keys in INHERITABLE_SECTIONS.items():
+        if not own.get(flag):
+            continue
+        for key in keys:
+            if key in central:
+                result[key] = central[key]
+            elif key in DEFAULTS:
+                result[key] = DEFAULTS[key]
+            else:
+                result.pop(key, None)
+    return result
 
 
 class CoordinatorData(TypedDict):
@@ -73,7 +102,10 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
     # ------------------------------------------------------------ config
     @property
     def opts(self) -> dict:
-        return {**DEFAULTS, **self.entry.data, **self.entry.options}
+        return resolve_options(
+            {**self.entry.data, **self.entry.options},
+            self.hass.data.get(DATA_CENTRAL) or {},
+        )
 
     @property
     def covers(self) -> list[str]:

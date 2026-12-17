@@ -33,11 +33,15 @@
           "azimuth_min": "Azimut solaire min de la façade",
           "azimuth_max": "Azimut solaire max de la façade",
           "min_elevation": "Élévation solaire minimale",
-          "window_sensors": "Capteurs d'ouverture (bloquent la fermeture)"
+          "window_sensors": "Capteurs d'ouverture (bloquent la fermeture)",
+          "inherit_schedule": "Horaires : hériter de la configuration commune",
+          "inherit_daynight": "Jour et nuit : hériter de la configuration commune",
+          "inherit_heat": "Chaleur et soleil : hériter de la configuration commune"
         },
         "data_description": {
           "lux_sensor": "Méthode jour/nuit par la luminosité. Si un capteur est choisi, le suivi du lever et du coucher du soleil est ignoré.",
-          "sun_mode": "Méthode jour/nuit par le soleil, utilisée seulement si aucun capteur de luminosité n'est choisi. Sans les deux, seuls les horaires comptent."
+          "sun_mode": "Méthode jour/nuit par le soleil, utilisée seulement si aucun capteur de luminosité n'est choisi. Sans les deux, seuls les horaires comptent.",
+          "inherit_schedule": "Les réglages communs se modifient dans le panneau « Gestion des volets ». Une section héritée remplace les réglages du groupe correspondants ; l'azimut et les capteurs d'ouverture restent propres au groupe."
         }
       }
     }

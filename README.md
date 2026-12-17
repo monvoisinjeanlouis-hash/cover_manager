@@ -15,6 +15,7 @@ Cover_Manager est une intégration personnalisée [Home Assistant](https://www.h
 - Interrupteur pour mettre temporairement l'automatisme en pause.
 - Capteur indiquant la règle active, la position cible et la raison de la décision.
 - Panneau de gestion dans l'interface, avec un raccourci facultatif dans le menu latéral.
+- Configuration commune : horaires, méthode jour/nuit et protection chaleur réglés une fois, puis hérités ou personnalisés section par section dans chaque groupe.
 
 ## Installation
 
@@ -57,6 +58,27 @@ Cover_Manager ajoute une page **Gestion des volets** (`/cover-manager`), réserv
 - créer un groupe avec **Nouveau groupe** : nom, volets et options dans un seul formulaire, pré-rempli avec les valeurs par défaut ;
 - supprimer un groupe avec **Supprimer le groupe**, après confirmation. Son interrupteur et son capteur sont supprimés avec lui. Supprimer le dernier groupe retire aussi cette page ;
 - corriger ou supprimer un groupe qui n'a pas pu se charger : il est rechargé à l'enregistrement.
+
+### Configuration commune
+
+Lorsque plusieurs groupes partagent les mêmes réglages, l'onglet **Configuration commune** du panneau permet de les définir une seule fois. Trois sections sont concernées :
+
+| Section | Réglages hérités |
+| --- | --- |
+| Horaires | Heures d'ouverture et de fermeture, horaires du week-end |
+| Jour et nuit | Méthode (horaires seuls, soleil ou capteur) et tous ses réglages |
+| Chaleur et soleil | Prévisions météo, seuil de journée chaude, position en cas de chaleur, élévation solaire minimale |
+
+Dans chaque groupe, ces sections portent un sélecteur **Commune / Propre au groupe** :
+
+- **Commune** : le groupe applique les valeurs de la configuration commune, affichées en lecture seule. Une modification de la configuration commune recharge automatiquement tous les groupes qui en héritent.
+- **Propre au groupe** : le groupe garde ses propres valeurs. En passant de **Commune** à **Propre au groupe**, le formulaire est pré-rempli avec les valeurs communes, qu'il suffit d'ajuster.
+
+L'héritage porte sur la section entière : une option facultative absente de la configuration commune (horaires du week-end, capteur de luminosité, entité météo) ne s'applique pas non plus au groupe qui en hérite. Les réglages propres au groupe sont conservés pendant l'héritage et réapparaissent si la section redevient personnalisée.
+
+Le nom du groupe, ses volets, l'**orientation de la façade** (azimut min et max) et les capteurs d'ouverture ne sont jamais hérités.
+
+Un nouveau groupe créé depuis le panneau hérite par défaut des trois sections. Les groupes existants gardent leurs propres réglages jusqu'à ce que vous choisissiez **Commune**. La configuration commune est conservée après un redémarrage ; tant qu'elle n'a pas été modifiée, elle contient les valeurs par défaut.
 
 La case **Raccourci dans le menu**, en haut de la page, ajoute ou retire l'entrée **Volets** du menu latéral de Home Assistant. Ce réglage est commun à tous les groupes et conservé après un redémarrage ; le raccourci est affiché par défaut. Sans raccourci, la page reste accessible depuis la fiche de l'appareil (bouton **Visiter**) ou à l'adresse `/cover-manager`.
 

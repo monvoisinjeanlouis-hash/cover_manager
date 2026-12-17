@@ -33,11 +33,15 @@
           "azimuth_min": "Facade min sun azimuth",
           "azimuth_max": "Facade max sun azimuth",
           "min_elevation": "Minimum sun elevation",
-          "window_sensors": "Door/window sensors (block closing)"
+          "window_sensors": "Door/window sensors (block closing)",
+          "inherit_schedule": "Schedule: inherit from the shared configuration",
+          "inherit_daynight": "Day and night: inherit from the shared configuration",
+          "inherit_heat": "Heat and sun: inherit from the shared configuration"
         },
         "data_description": {
           "lux_sensor": "Day/night method based on light. When a sensor is selected, sunrise/sunset tracking is ignored.",
-          "sun_mode": "Day/night method based on the sun, used only when no illuminance sensor is selected. Without either, only the schedule applies."
+          "sun_mode": "Day/night method based on the sun, used only when no illuminance sensor is selected. Without either, only the schedule applies.",
+          "inherit_schedule": "Shared settings are edited in the \"Cover management\" panel. An inherited section replaces the group's matching settings; azimuth and opening sensors stay specific to the group."
         }
       }
     }

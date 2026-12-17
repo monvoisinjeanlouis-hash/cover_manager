@@ -17,24 +17,29 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 
-from .config_flow import _options_schema
+from .config_flow import _central_schema, _options_schema
 from .const import (
     CONF_COVERS,
     CONF_SHOW_IN_SIDEBAR,
+    DATA_CENTRAL,
     DEFAULTS,
     DOMAIN,
+    INHERITABLE_KEYS,
+    INHERITABLE_SECTIONS,
     PANEL_COMPONENT,
     PANEL_ICON,
     PANEL_STATIC_URL,
     PANEL_TITLE,
     PANEL_URL,
 )
+from .coordinator import resolve_options
 
 _LOGGER = logging.getLogger(__name__)
 
 DATA_PANEL = f"{DOMAIN}_panel"
 STORAGE_VERSION = 1
 STORAGE_KEY = f"{DOMAIN}.panel"
+CONF_CENTRAL = "central"
 
 
 @dataclass
@@ -45,6 +50,19 @@ class PanelState:
     show_in_sidebar: bool
     module_url: str
     registered: bool = False
+
+    async def async_save(self, hass: HomeAssistant) -> None:
+        await self.store.async_save(
+            {
+                CONF_SHOW_IN_SIDEBAR: self.show_in_sidebar,
+                CONF_CENTRAL: hass.data[DATA_CENTRAL],
+            }
+        )
+
+
+def _central_defaults() -> dict:
+    """Valeurs par défaut de la configuration commune (réglages héritables)."""
+    return {k: v for k, v in DEFAULTS.items() if k in INHERITABLE_KEYS}
 
 
 async def async_setup_panel(hass: HomeAssistant) -> None:
@@ -65,10 +83,13 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         show_in_sidebar=stored.get(CONF_SHOW_IN_SIDEBAR, True),
         module_url=f"{PANEL_STATIC_URL}/cover-manager-panel.js?v={version}",
     )
+    # Chargée avant les groupes : leurs coordinateurs la lisent dès le démarrage.
+    hass.data[DATA_CENTRAL] = stored.get(CONF_CENTRAL) or _central_defaults()
 
     for command in (
         ws_get_settings,
         ws_set_settings,
+        ws_update_central,
         ws_list_entries,
         ws_create_entry,
         ws_update_entry,
@@ -136,7 +157,11 @@ def ws_get_settings(hass: HomeAssistant, connection, msg) -> None:
     # Les valeurs par défaut pré-remplissent le formulaire de création.
     connection.send_result(
         msg["id"],
-        {CONF_SHOW_IN_SIDEBAR: state.show_in_sidebar, "defaults": DEFAULTS},
+        {
+            CONF_SHOW_IN_SIDEBAR: state.show_in_sidebar,
+            "defaults": DEFAULTS,
+            CONF_CENTRAL: hass.data[DATA_CENTRAL],
+        },
     )
 
 
@@ -151,7 +176,7 @@ def ws_get_settings(hass: HomeAssistant, connection, msg) -> None:
 async def ws_set_settings(hass: HomeAssistant, connection, msg) -> None:
     state: PanelState = hass.data[DATA_PANEL]
     state.show_in_sidebar = msg[CONF_SHOW_IN_SIDEBAR]
-    await state.store.async_save({CONF_SHOW_IN_SIDEBAR: state.show_in_sidebar})
+    await state.async_save(hass)
     await async_register_panel(hass)
     _LOGGER.info(
         "Raccourci du panneau %s du menu latéral",
@@ -160,22 +185,59 @@ async def ws_set_settings(hass: HomeAssistant, connection, msg) -> None:
     connection.send_result(msg["id"], {CONF_SHOW_IN_SIDEBAR: state.show_in_sidebar})
 
 
+def _inherits(entry) -> bool:
+    """Vrai si le groupe hérite d'au moins une section de la configuration commune."""
+    own = {**entry.data, **entry.options}
+    return any(own.get(flag) for flag in INHERITABLE_SECTIONS)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/central/update",
+        vol.Required("options"): dict,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_update_central(hass: HomeAssistant, connection, msg) -> None:
+    """Enregistre la configuration commune et recharge les groupes qui en héritent."""
+    try:
+        central = _central_schema(hass.data[DATA_CENTRAL])(msg["options"])
+    except vol.Invalid as err:
+        connection.send_error(msg["id"], "invalid_format", str(err))
+        return
+    hass.data[DATA_CENTRAL] = central
+    await hass.data[DATA_PANEL].async_save(hass)
+    reloaded = []
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if _inherits(entry):
+            hass.config_entries.async_schedule_reload(entry.entry_id)
+            reloaded.append(entry.title)
+    _LOGGER.info(
+        "Configuration commune enregistrée ; groupes rechargés : %s",
+        ", ".join(reloaded) or "aucun",
+    )
+    connection.send_result(msg["id"], {CONF_CENTRAL: central, "reloaded": reloaded})
+
+
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/entries"})
 @websocket_api.require_admin
 @callback
 def ws_list_entries(hass: HomeAssistant, connection, msg) -> None:
     registry = er.async_get(hass)
+    central = hass.data.get(DATA_CENTRAL) or {}
     result = []
     for entry in hass.config_entries.async_entries(DOMAIN):
-        loaded = entry.state is ConfigEntryState.LOADED
+        own = {**entry.data, **entry.options}
         result.append(
             {
                 "entry_id": entry.entry_id,
                 "title": entry.title,
                 "state": entry.state.value,
-                "options": entry.runtime_data.opts if loaded else {
-                    **entry.data, **entry.options
-                },
+                # Réglages propres au groupe, conservés même pour une section héritée.
+                "options": {**DEFAULTS, **own},
+                # Réglages réellement appliqués, après héritage.
+                "effective": resolve_options(own, central),
                 "switch_entity": registry.async_get_entity_id(
                     "switch", DOMAIN, f"{entry.entry_id}_enabled"
                 ),
