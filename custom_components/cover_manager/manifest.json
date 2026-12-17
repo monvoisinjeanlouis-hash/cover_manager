@@ -1,7 +1,7 @@
 {
   "domain": "cover_manager",
   "name": "Simple Cover Manager",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "documentation": "https://github.com/monvoisinjeanlouis-hash/cover_manager",
   "issue_tracker": "https://github.com/monvoisinjeanlouis-hash/cover_manager/issues",
   "codeowners": [
