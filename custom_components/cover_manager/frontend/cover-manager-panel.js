@@ -103,6 +103,9 @@ const SECTIONS = [
   },
 ];
 
+// Champ de la liste des volets, aussi édité depuis la carte d'état du groupe.
+const COVERS_FIELD = SECTIONS.flatMap((s) => s.fields).find((f) => f.type === "covers");
+
 // Réglages de chaque section héritable, indexés par drapeau d'héritage.
 const INHERIT_KEYS = Object.fromEntries(
   SECTIONS.filter((s) => s.inherit).map((s) => [s.inherit, s.fields.map((f) => f.key)]),
@@ -652,7 +655,11 @@ class CoverManagerPanel extends HTMLElement {
   }
 
   _sections() {
-    const list = this._mode === "central" ? SECTIONS.filter((s) => s.inherit) : SECTIONS;
+    const list = this._mode === "central"
+      ? SECTIONS.filter((s) => s.inherit)
+      : this._coversInStatus
+      ? SECTIONS.filter((s) => !s.fields.some((f) => f.type === "covers"))
+      : SECTIONS;
     return list.map((s) => {
       const locked = this._locked(s);
       const src = locked ? this._centralValues() : this._draft;
@@ -732,8 +739,12 @@ class CoverManagerPanel extends HTMLElement {
   _entryView(entry) {
     // Un groupe non chargé reste modifiable et supprimable : c'est souvent
     // ainsi qu'on le répare (volet disparu, option invalide…).
+    // Groupe chargé : la carte d'état sert aussi de liste des volets (retrait
+    // sur chaque tuile, ajout en dessous) ; la section du formulaire est masquée.
+    // La zone d'ajout reste hors de #status, redessiné à chaque changement d'état,
+    // pour ne pas fermer le menu déroulant pendant qu'on choisit.
     const status = entry.state === "loaded"
-      ? `<section class="card pad" id="status"></section>`
+      ? `<section class="card pad"><div id="status" class="contents"></div>${this._coverAdder(COVERS_FIELD)}</section>`
       : `<div class="note red"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span class="grow">Ce groupe n'est pas chargé
           (état : ${esc(entry.state)}). Corrigez sa configuration ci-dessous ou consultez les journaux de Home Assistant.</span></div>`;
     const left = `
@@ -761,19 +772,44 @@ class CoverManagerPanel extends HTMLElement {
     return `mdi:window-shutter${s?.state === "open" ? "-open" : ""}`;
   }
 
+  // Volets du brouillon (ce qui sera enregistré).
+  get _draftCovers() {
+    return Array.isArray(this._draft?.covers) ? this._draft.covers : [];
+  }
+
+  // Volets dont la liste est éditée dans la carte d'état plutôt que dans le formulaire.
+  get _coversInStatus() {
+    return this._mode === "edit" && this._entry?.state === "loaded";
+  }
+
+  // Pastilles d'un volet : introuvable, ajouté non enregistré, piloté par un autre groupe.
+  _coverPills(id) {
+    const owner = this._ownerOf(id);
+    return [
+      !this._hass.states[id] ? this._pill("introuvable", "red") : "",
+      this._mode === "edit" && !this._original.includes(id) ? this._pill("ajouté, à enregistrer", "blue") : "",
+      owner ? this._pill(`aussi dans « ${owner.title} »`, "amber", "Deux groupes risquent d'envoyer des ordres contradictoires") : "",
+    ].join("");
+  }
+
+  _coverRemoveBtn(key, id) {
+    return `<button type="button" class="rbtn plain" data-remove="${key}" data-id="${esc(id)}" title="Retirer ce volet du groupe"
+      aria-label="Retirer ${esc(this._name(id))}"><ha-icon icon="mdi:close"></ha-icon></button>`;
+  }
+
+  _coversRemovedNote() {
+    const selected = this._draftCovers;
+    const removed = this._mode === "edit" ? this._original.filter((id) => !selected.includes(id)) : [];
+    return removed.length
+      ? `<div class="sub small">Retiré${removed.length > 1 ? "s" : ""}, à enregistrer : ${removed.map((id) => esc(this._name(id))).join(", ")}</div>`
+      : "";
+  }
+
   _coversField(f, label) {
-    const selected = Array.isArray(this._draft[f.key]) ? this._draft[f.key] : [];
-    const rest = this._candidates(f).filter((id) => !selected.includes(id));
-    const rows = selected.map((id) => {
+    const rows = this._draftCovers.map((id) => {
       const s = this._hass.states[id];
       const pos = s?.attributes.current_position;
-      const owner = this._ownerOf(id);
-      const added = !this._original.includes(id);
-      const pills = [
-        !s ? this._pill("introuvable", "red") : "",
-        added && this._mode === "edit" ? this._pill("ajouté, à enregistrer", "blue") : "",
-        owner ? this._pill(`aussi dans « ${owner.title} »`, "amber", "Deux groupes risquent d'envoyer des ordres contradictoires") : "",
-      ].join("");
+      const pills = this._coverPills(id);
       return `<li class="rrow">
         ${this._icon(this._coverIcon(s), s ? (s.state === "open" ? "blue" : "grey") : "red", 36)}
         <div class="grow">
@@ -782,16 +818,21 @@ class CoverManagerPanel extends HTMLElement {
           ${pills ? `<div class="row wrap pills">${pills}</div>` : ""}
         </div>
         <span class="pos">${s ? esc(pos != null ? `${pos} %` : s.state) : ""}</span>
-        <button type="button" class="rbtn plain" data-remove="${f.key}" data-id="${esc(id)}" title="Retirer ce volet du groupe"
-          aria-label="Retirer ${esc(this._name(id))}"><ha-icon icon="mdi:close"></ha-icon></button>
+        ${this._coverRemoveBtn(f.key, id)}
       </li>`;
     }).join("");
-    const removed = this._mode === "edit" ? this._original.filter((id) => !selected.includes(id)) : [];
     return `<div class="field wide">${label}
       <ul class="rows">
         ${rows || `<li class="sub empty">Aucun volet dans ce groupe : ajoutez-en au moins un.</li>`}
       </ul>
-      ${removed.length ? `<div class="sub small">Retiré${removed.length > 1 ? "s" : ""}, à enregistrer : ${removed.map((id) => esc(this._name(id))).join(", ")}</div>` : ""}
+      ${this._coversRemovedNote()}
+      ${this._coverAdder(f)}</div>`;
+  }
+
+  _coverAdder(f) {
+    const selected = this._draftCovers;
+    const rest = this._candidates(f).filter((id) => !selected.includes(id));
+    return `
       <div class="add-row">
         <select id="cover-picker" ${rest.length ? "" : "disabled"}>
           <option value="">${rest.length ? "Choisir un volet à ajouter…" : "Tous les volets sont déjà dans ce groupe"}</option>
@@ -802,7 +843,7 @@ class CoverManagerPanel extends HTMLElement {
         </select>
         <button type="button" class="btn" id="cover-add" data-add-target="${f.key}" disabled>
           <ha-icon icon="mdi:plus"></ha-icon>Ajouter</button>
-      </div></div>`;
+      </div>`;
   }
 
   _field(f, src = this._draft, locked = false) {
@@ -857,7 +898,7 @@ class CoverManagerPanel extends HTMLElement {
     this._watched = [
       "sun.sun",
       ...(this._entries || []).map((e) => e.switch_entity),
-      ...(entry ? [entry.sensor_entity, ...(entry.options.covers || [])] : []),
+      ...(entry ? [entry.sensor_entity, ...(entry.options.covers || []), ...this._draftCovers] : []),
     ].filter(Boolean);
     if (!box || !entry) return;
     const sensor = this._hass.states[entry.sensor_entity];
@@ -865,7 +906,7 @@ class CoverManagerPanel extends HTMLElement {
     const rule = RULES[sensor?.state] || { label: sensor?.state ?? "inconnu", icon: "mdi:help-circle-outline", tone: "grey" };
     const target = sensor?.attributes.position_cible;
     const blocked = sensor?.attributes.fermeture_bloquee_par || [];
-    const covers = entry.options.covers || [];
+    const covers = this._draftCovers;
     const since = sensor?.attributes.regle_depuis;
     const coverInfo = Object.fromEntries((sensor?.attributes.volets || []).map((c) => [c.entity_id, c]));
     box.innerHTML = `
@@ -887,26 +928,32 @@ class CoverManagerPanel extends HTMLElement {
       ${blocked.length ? `<div class="note red"><ha-icon icon="mdi:window-open-variant"></ha-icon>
         <span class="grow">Fermeture bloquée par : ${blocked.map((id) => esc(this._name(id))).join(", ")}</span></div>` : ""}
       ${this._why(sensor?.attributes.details || {}, entry.effective || entry.options)}
-      <h2>Volets</h2>
+      <h2>Volets <span class="count">${covers.length}</span></h2>
       <div class="tiles">
+        ${covers.length ? "" : `<div class="sub empty">Aucun volet dans ce groupe : ajoutez-en au moins un.</div>`}
         ${covers.map((id) => {
           const s = this._hass.states[id];
           const pos = s?.attributes.current_position;
           const info = coverInfo[id];
           const st = COVER_STATUS[info?.statut];
           const tone = st?.tone || (s ? "grey" : "red");
+          const pills = this._coverPills(id);
           return `<div class="tile" ${st?.hint ? `title="${esc(st.hint)}"` : ""}>
             ${this._icon(this._coverIcon(s), tone, 36)}
             <div class="grow">
               <div class="tname">${esc(this._name(id))}</div>
               ${st ? `<div class="tstate" style="color:${this._tone(st.tone)[0]}">${esc(st.label)}</div>` : ""}
               ${info?.cible_memorisee != null && info.statut === "deplace_manuellement" ? `<div class="sub small">cible ${esc(info.cible_memorisee)} %</div>` : ""}
+              ${pills ? `<div class="row wrap pills">${pills}</div>` : ""}
             </div>
-            <span class="pos">${s ? esc(pos != null ? `${pos} %` : s.state) : "introuvable"}</span></div>`;
+            <span class="pos">${s ? esc(pos != null ? `${pos} %` : s.state) : ""}</span>
+            ${this._coverRemoveBtn(COVERS_FIELD.key, id)}</div>`;
         }).join("")}
-      </div>`;
+      </div>
+      ${this._coversRemovedNote()}`;
     box.querySelector("#enabled")?.addEventListener("change", (ev) => this._toggleEnabled(ev.target.checked));
     box.querySelector("#reapply")?.addEventListener("click", () => this._reapply());
+    this._bindRemove(box);
   }
 
   // Heure locale lisible ; la date n'est ajoutée que si ce n'est pas aujourd'hui.
@@ -1057,6 +1104,19 @@ class CoverManagerPanel extends HTMLElement {
         this._render();
       })
     );
+    // Un seul sélecteur d'ajout à l'écran : dans la carte d'état ou dans le formulaire.
+    const picker = root.getElementById("cover-picker");
+    const addBtn = root.getElementById("cover-add");
+    if (picker && addBtn) {
+      picker.addEventListener("change", () => (addBtn.disabled = !picker.value));
+      addBtn.addEventListener("click", () => {
+        if (!picker.value) return;
+        const key = addBtn.dataset.addTarget;
+        this._draft[key] = [...(this._draft[key] || []), picker.value];
+        this._dirty = true;
+        this._render();
+      });
+    }
     const form = root.getElementById("form");
     if (!form) return;
     form.addEventListener("submit", (ev) => {
@@ -1085,19 +1145,12 @@ class CoverManagerPanel extends HTMLElement {
         this._render();
       })
     );
-    const picker = form.querySelector("#cover-picker");
-    const addBtn = form.querySelector("#cover-add");
-    if (picker && addBtn) {
-      picker.addEventListener("change", () => (addBtn.disabled = !picker.value));
-      addBtn.addEventListener("click", () => {
-        if (!picker.value) return;
-        const key = addBtn.dataset.addTarget;
-        this._draft[key] = [...(this._draft[key] || []), picker.value];
-        this._dirty = true;
-        this._render();
-      });
-    }
-    form.querySelectorAll("[data-remove]").forEach((btn) =>
+    this._bindRemove(form);
+  }
+
+  // Boutons de retrait de `scope` : formulaire, ou carte d'état (redessinée à part).
+  _bindRemove(scope) {
+    scope.querySelectorAll("[data-remove]").forEach((btn) =>
       btn.addEventListener("click", () => {
         const key = btn.dataset.remove;
         this._draft[key] = (this._draft[key] || []).filter((id) => id !== btn.dataset.id);
@@ -1210,6 +1263,8 @@ const STYLE = `
   .rows .empty { padding: 12px; border-radius: 10px; border: 1px dashed var(--divider-color); }
   .pills { margin-top: 4px; gap: 6px; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+  .contents { display: contents; }
+  .tiles .empty { grid-column: 1 / -1; padding: 12px; border-radius: 10px; border: 1px dashed var(--divider-color); }
   .tile { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 10px; background: var(--cm-tile); min-width: 0; }
   .chips { display: flex; gap: 8px; flex-wrap: wrap; }
   .chip { display: inline-flex; align-items: center; gap: 2px; height: 32px; border-radius: 18px; padding: 0 4px 0 12px; font-weight: 500; font-size: 13px; color: var(--primary-text-color); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary-text-color, #212121) 18%, transparent); }
