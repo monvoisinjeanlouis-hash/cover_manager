@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Cover_Manager",
+        "title": "Simple Cover Manager",
         "data": {
           "name": "Nom du groupe",
           "covers": "Volets à piloter"
@@ -13,7 +13,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Cover_Manager",
+        "title": "Simple Cover Manager",
         "data": {
           "covers": "Volets à piloter",
           "open_time": "Heure d'ouverture",

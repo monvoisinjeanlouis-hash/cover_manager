@@ -35,7 +35,7 @@ class CoverManagerSwitch(RestoreEntity, SwitchEntity):
         self._attr_unique_id = f"{entry.entry_id}_enabled"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)}, name=entry.title,
-            manufacturer="Cover_Manager",
+            manufacturer="Simple Cover Manager",
             configuration_url=f"homeassistant://{PANEL_URL}",
         )
 

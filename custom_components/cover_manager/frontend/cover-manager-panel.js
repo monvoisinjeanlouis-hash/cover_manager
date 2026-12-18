@@ -1,5 +1,5 @@
 /**
- * Panneau de gestion de Cover_Manager.
+ * Panneau de gestion de Simple Cover Manager.
  *
  * Composant web autonome (aucune étape de compilation) : Home Assistant lui
  * fournit les propriétés `hass`, `narrow`, `route` et `panel`.

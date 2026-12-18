@@ -1,4 +1,4 @@
-"""Constantes de Cover_Manager."""
+"""Constantes de Simple Cover Manager."""
 
 DOMAIN = "cover_manager"
 

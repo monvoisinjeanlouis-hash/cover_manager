@@ -1,6 +1,6 @@
-# Cover_Manager
+# Simple Cover Manager
 
-Cover_Manager est une intégration personnalisée [Home Assistant](https://www.home-assistant.io/) qui pilote automatiquement plusieurs volets selon les horaires, la luminosité extérieure, les prévisions météo et l'orientation solaire.
+Simple Cover Manager est une intégration personnalisée [Home Assistant](https://www.home-assistant.io/) qui pilote automatiquement plusieurs volets selon les horaires, la luminosité extérieure, les prévisions météo et l'orientation solaire.
 
 ## Fonctionnalités
 
@@ -23,7 +23,7 @@ Cover_Manager est une intégration personnalisée [Home Assistant](https://www.h
 
 [![Ouvrir votre instance Home Assistant et afficher ce dépôt dans HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=monvoisinjeanlouis-hash&repository=cover_manager&category=integration)
 
-[![Ouvrir votre instance Home Assistant et commencer la configuration de Cover_Manager.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=cover_manager)
+[![Ouvrir votre instance Home Assistant et commencer la configuration de Simple Cover Manager.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=cover_manager)
 
 1. Cliquez sur le premier bouton ci-dessus, ou ajoutez `https://github.com/monvoisinjeanlouis-hash/cover_manager` comme dépôt personnalisé dans HACS, catégorie **Intégration**.
 2. Cliquez sur **Télécharger**, puis redémarrez Home Assistant.
@@ -35,18 +35,18 @@ Cover_Manager est une intégration personnalisée [Home Assistant](https://www.h
 2. Copiez `custom_components/cover_manager` dans le dossier `custom_components` de votre configuration Home Assistant.
 3. Redémarrez Home Assistant, puis cliquez sur le second bouton ci-dessus pour ajouter l'intégration.
 
-> **Migration depuis l'ancien domaine `volets_manager` :** Home Assistant identifie une intégration par son domaine. Après ce renommage, supprimez l'ancienne intégration dans **Paramètres > Appareils et services**, retirez l'ancien dossier `custom_components/volets_manager`, installez la nouvelle version, puis ajoutez **Cover_Manager**. Les options de l'ancienne entrée devront être configurées à nouveau.
+> **Migration depuis l'ancien domaine `volets_manager` :** Home Assistant identifie une intégration par son domaine. Après ce renommage, supprimez l'ancienne intégration dans **Paramètres > Appareils et services**, retirez l'ancien dossier `custom_components/volets_manager`, installez la nouvelle version, puis ajoutez **Simple Cover Manager**. Les options de l'ancienne entrée devront être configurées à nouveau.
 
 ## Configuration
 
 1. Dans **Paramètres > Appareils et services**, cliquez sur **Ajouter une intégration**.
-2. Recherchez **Cover_Manager**.
+2. Recherchez **Simple Cover Manager**.
 3. Saisissez un nom pour le groupe et sélectionnez les volets à piloter.
 4. Ouvrez ensuite **Configurer** pour ajuster les options.
 
 ### Panneau de gestion
 
-Cover_Manager ajoute une page **Gestion des volets** (`/cover-manager`), réservée aux administrateurs. Elle permet de :
+Simple Cover Manager ajoute une page **Gestion des volets** (`/cover-manager`), réservée aux administrateurs. Elle permet de :
 
 - voir pour chaque groupe la règle active, la position cible, la raison de la décision et depuis quand elle s'applique, ainsi que les ouvertures qui bloquent une fermeture ;
 - comprendre la décision grâce à trois indicateurs : la **plage horaire du jour** (heures effectives, ajustées au lever et au coucher du soleil le cas échéant), l'état **jour / nuit** (luminosité mesurée comparée aux seuils et changement en cours de confirmation, avec son heure prévue) et la **protection chaleur** (maximum prévu comparé au seuil, position du soleil par rapport à la façade) ;
@@ -177,7 +177,7 @@ Au démarrage ou au rechargement de l'intégration, le jour et la nuit ne sont p
 
 #### Règle chaleur et prévisions météo
 
-Attendre que la température extérieure mesurée atteigne un seuil revient souvent à fermer trop tard : le soleil a déjà chauffé la pièce pendant toute la matinée. Cover_Manager se fonde donc sur la **température maximale prévue aujourd'hui**, lue sur l'entité **Prévisions météo** (service `weather.get_forecasts`, prévisions quotidiennes). Lorsqu'elle atteint le **seuil de journée chaude**, la position de chaleur est appliquée **dès que le soleil atteint la façade**, même s'il fait encore frais dehors.
+Attendre que la température extérieure mesurée atteigne un seuil revient souvent à fermer trop tard : le soleil a déjà chauffé la pièce pendant toute la matinée. Simple Cover Manager se fonde donc sur la **température maximale prévue aujourd'hui**, lue sur l'entité **Prévisions météo** (service `weather.get_forecasts`, prévisions quotidiennes). Lorsqu'elle atteint le **seuil de journée chaude**, la position de chaleur est appliquée **dès que le soleil atteint la façade**, même s'il fait encore frais dehors.
 
 - Le soleil est considéré sur la façade lorsque son azimut est dans la plage configurée et que son élévation atteint le minimum. Lorsqu'il quitte la façade, les volets reviennent à `100 %`.
 - Une journée reste considérée chaude jusqu'à ce que la prévision descende sous le seuil moins `2 °C` : une légère révision à la baisse ne rouvre pas les volets.
@@ -240,7 +240,7 @@ Pour ces exemples, supposons que l'automatisme est actif et que les réglages so
 
 ## Entités créées
 
-Pour chaque configuration, Cover_Manager crée :
+Pour chaque configuration, Simple Cover Manager crée :
 
 - un interrupteur nommé **Automatisme actif** ;
 - un capteur nommé **Règle active**.

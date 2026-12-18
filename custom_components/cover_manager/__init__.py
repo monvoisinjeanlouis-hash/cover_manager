@@ -1,4 +1,4 @@
-"""Intégration Cover_Manager."""
+"""Intégration Simple Cover Manager."""
 from __future__ import annotations
 
 import logging
