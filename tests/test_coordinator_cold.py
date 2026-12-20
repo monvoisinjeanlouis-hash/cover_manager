@@ -9,6 +9,7 @@ from custom_components.cover_manager.const import (
     CONF_AZIMUTH_MAX,
     CONF_AZIMUTH_MIN,
     CONF_CLOSE_TIME,
+    CONF_COLD_ENABLED,
     CONF_COLD_OPEN_END,
     CONF_COLD_OPEN_START,
     CONF_HEAT_THRESHOLD,
@@ -38,6 +39,7 @@ class ColdDayTests(unittest.TestCase):
             opts={
                 **DEFAULTS,
                 CONF_WEATHER: "weather.home",
+                CONF_COLD_ENABLED: True,
                 CONF_COLD_THRESHOLD: 6,
                 CONF_OPEN_TIME: "07:30:00",
                 CONF_CLOSE_TIME: "20:00:00",
@@ -131,6 +133,11 @@ class ColdDayTests(unittest.TestCase):
         self.now = self.now.replace(hour=12)
         self.assertEqual(self.evaluate(), (0, RULE_NIGHT))
 
+    def test_cold_mode_is_off_by_default(self):
+        self.coordinator.opts.pop(CONF_COLD_ENABLED)
+        self.weather.state = "cloudy"
+        self.assertEqual(self.evaluate(), (100, RULE_DAY))
+
     def test_hot_day_has_priority_over_cold(self):
         # Seuils qui se chevauchent : la chaleur l'emporte, même dans la plage garantie.
         self.coordinator.opts[CONF_HEAT_THRESHOLD] = 10
@@ -170,8 +177,8 @@ class ColdDayTests(unittest.TestCase):
         self.coordinator._forecast_max = 7
         self.assertEqual(self.evaluate(), (100, RULE_DAY))
 
-    def test_no_threshold_disables_cold_mode(self):
-        self.coordinator.opts.pop(CONF_COLD_THRESHOLD)
+    def test_toggle_off_disables_cold_mode(self):
+        self.coordinator.opts[CONF_COLD_ENABLED] = False
         self.weather.state = "cloudy"
         self.assertEqual(self.evaluate(), (100, RULE_DAY))
         self.assertIsNone(self.coordinator._diag["froid"])

@@ -84,26 +84,29 @@ const SECTIONS = [
     // Sous-blocs affichés séparément ; les champs restent ceux de la section (même héritage).
     groups: [
       {
-        title: "Journée chaude", icon: "mdi:thermometer-high", tone: "red",
+        title: "Journée chaude", icon: "mdi:thermometer-high", tone: "red", toggle: "heat_enabled",
         keys: ["heat_threshold", "heat_position", "min_elevation"],
         description: "Si le maximum prévu atteint le seuil, les volets se ferment à la position choisie dès que le soleil est dans l'axe "
           + "de la façade (voir l'orientation, propre à chaque groupe) et assez haut (élévation minimale). "
-          + "Ils se rouvrent quand le soleil quitte la façade. Ne s'applique que de jour.",
+          + "Ils se rouvrent quand le soleil quitte la façade. Ne s'applique que de jour, et passe avant la journée froide.",
       },
       {
-        title: "Journée froide (bêta)", icon: "mdi:snowflake", tone: "blue",
+        title: "Journée froide (bêta)", icon: "mdi:snowflake", tone: "blue", toggle: "cold_enabled",
         keys: ["cold_threshold", "cold_open_start", "cold_open_end"],
         description: "Si le maximum prévu est sous le seuil, les volets s'ouvrent en grand quand le soleil est sur la façade par ciel dégagé "
           + "et pendant la plage d'ouverture garantie (même par temps sombre) ; sinon ils restent fermés. "
-          + "Ils se ferment au coucher du soleil. La journée chaude reste prioritaire. Laissez le seuil vide pour désactiver ce mode.",
+          + "Ils se ferment au coucher du soleil. La journée chaude reste prioritaire.",
       },
     ],
     fields: [
       { key: "weather_entity", label: "Prévisions météo", type: "entity", domain: "weather" },
+      // Interrupteurs affichés dans l'en-tête de leur bloc.
+      { key: "heat_enabled", type: "hidden" },
+      { key: "cold_enabled", type: "hidden" },
       { key: "heat_threshold", label: "Seuil de journée chaude", type: "number", min: 10, max: 45, step: 0.5, unit: "°C max prévu" },
       { key: "heat_position", label: "Position en cas de chaleur", type: "number", min: 0, max: 100, step: 5, unit: "% ouvert" },
       { key: "min_elevation", label: "Élévation solaire minimale", type: "number", min: 0, max: 90, step: 1, unit: "°" },
-      { key: "cold_threshold", label: "Seuil de journée froide", type: "number", min: -20, max: 15, step: 0.5, unit: "°C max prévu, vide = désactivé" },
+      { key: "cold_threshold", label: "Seuil de journée froide", type: "number", min: -20, max: 15, step: 0.5, unit: "°C max prévu" },
       { key: "cold_open_start", label: "Ouverture garantie : début", type: "time" },
       { key: "cold_open_end", label: "Ouverture garantie : fin", type: "time" },
     ],
@@ -680,16 +683,27 @@ class CoverManagerPanel extends HTMLElement {
   _fieldsBody(s, src, locked) {
     const grid = (fields) => `<div class="grid">${fields.map((f) => this._field(f, src, locked)).join("")}</div>`;
     const grouped = new Set((s.groups || []).flatMap((g) => g.keys));
-    const loose = s.fields.filter((f) => !grouped.has(f.key));
+    const loose = s.fields.filter((f) => !grouped.has(f.key) && f.type !== "hidden");
     return `
       ${s.description ? `<p class="sub small section-hint">${esc(s.description)}</p>` : ""}
       ${loose.length ? grid(loose) : ""}
-      ${(s.groups || []).map((g) => `
-        <div class="subgroup">
-          <div class="subgroup-head">${this._icon(g.icon, locked ? "grey" : g.tone, 28)}<span class="lname">${esc(g.title)}</span></div>
+      ${(s.groups || []).map((g) => {
+        // Un bloc désactivé garde ses réglages, grisés, pour les retrouver à la réactivation.
+        const on = !g.toggle || !!src[g.toggle];
+        const sw = g.toggle ? `<span class="sw" title="${on ? "Activé" : "Désactivé"}">
+            <input type="checkbox" data-key="${g.toggle}" data-bool data-rerender aria-label="${esc(g.title)} : activer"
+              ${on ? "checked" : ""} ${locked ? "disabled" : ""}><span></span></span>` : "";
+        const gridHtml = `<div class="grid">${s.fields.filter((f) => g.keys.includes(f.key))
+          .map((f) => this._field(f, src, locked || !on)).join("")}</div>`;
+        return `
+        <div class="subgroup ${on ? "" : "off"}">
+          <div class="subgroup-head">${this._icon(g.icon, locked || !on ? "grey" : g.tone, 28)}
+            <span class="lname grow">${esc(g.title)}</span>
+            <span class="sub small">${on ? "Activé" : "Désactivé"}</span>${sw}</div>
           ${g.description ? `<p class="sub small section-hint">${esc(g.description)}</p>` : ""}
-          ${grid(s.fields.filter((f) => g.keys.includes(f.key)))}
-        </div>`).join("")}`;
+          ${gridHtml}
+        </div>`;
+      }).join("")}`;
   }
 
   _sections() {
@@ -1053,6 +1067,8 @@ class CoverManagerPanel extends HTMLElement {
     let heat;
     if (!c) {
       heat = tile("mdi:thermometer", "grey", "Protection chaleur", "Non évaluée", ["Seulement en période de jour"], "dim");
+    } else if (c.active === false) {
+      heat = tile("mdi:thermometer-off", "grey", "Protection chaleur", "Désactivée", ["Interrupteur Journée chaude désactivé"], "dim");
     } else if (c.max_prevu == null) {
       heat = tile("mdi:thermometer", "grey", "Protection chaleur", "Inactive", [
         options.weather_entity ? "Aucune prévision du jour disponible" : "Aucune entité météo configurée",
@@ -1195,6 +1211,10 @@ class CoverManagerPanel extends HTMLElement {
         this._markDirty();
       })
     );
+    // Interrupteur d'un bloc : réaffiche le formulaire pour griser ou réactiver ses réglages.
+    form.querySelectorAll("[data-rerender]").forEach((input) =>
+      input.addEventListener("change", () => this._render())
+    );
     form.querySelectorAll("[data-add]").forEach((select) =>
       select.addEventListener("change", () => {
         if (!select.value) return;
@@ -1288,6 +1308,7 @@ const STYLE = `
   .section-hint, .mode-note { margin: 0; }
   .subgroup { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--divider-color); }
   .subgroup-head { display: flex; align-items: center; gap: 10px; }
+  .subgroup.off .grid, .subgroup.off .section-hint { opacity: .5; }
 
   /* Choix Commune / Propre au groupe */
   .seg { display: inline-flex; gap: 6px; flex-wrap: wrap; }

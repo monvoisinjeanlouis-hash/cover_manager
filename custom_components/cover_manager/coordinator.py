@@ -381,7 +381,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         lux_sensor = o.get(CONF_LUX_SENSOR)
         # Journée froide : évaluée avant la plage horaire, qu'elle peut raccourcir.
         fmax = self._forecast_max
-        cold_threshold = o.get(CONF_COLD_THRESHOLD)
+        cold_threshold = o.get(CONF_COLD_THRESHOLD) if o.get(CONF_COLD_ENABLED) else None
         if fmax is None or cold_threshold is None:
             self._cold = False
         elif self._cold:
@@ -502,7 +502,8 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # Une journée chaude prévue ferme les volets dès que le soleil atteint
         # la façade, avant que la chaleur ne s'accumule dans la pièce.
         # Hystérésis : une prévision révisée légèrement à la baisse ne rouvre pas.
-        if fmax is None:
+        heat_enabled = o.get(CONF_HEAT_ENABLED, True)
+        if fmax is None or not heat_enabled:
             self._heat = False
         elif self._heat:
             self._heat = fmax >= o[CONF_HEAT_THRESHOLD] - HEAT_HYSTERESIS
@@ -511,6 +512,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         sun = self.hass.states.get("sun.sun")
         self._diag["chaleur"] = {
             "max_prevu": fmax, "seuil": o[CONF_HEAT_THRESHOLD], "journee_chaude": self._heat,
+            "active": heat_enabled,
         }
         if self._heat and sun is not None:
             az, el, facing = self._sun_on_facade(sun)

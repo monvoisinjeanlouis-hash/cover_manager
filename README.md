@@ -101,7 +101,7 @@ show_covers: true
 
 ### Journées froides (bêta)
 
-Renseignez un **seuil de journée froide** (section **Météo et soleil**, bloc **Journée froide**, entité météo requise). Quand la température maximale prévue aujourd'hui est sous ce seuil (hystérésis de 2 °C) :
+Activez l'interrupteur du bloc **Journée froide** (section **Météo et soleil**, entité météo requise) et réglez le **seuil de journée froide** (6 °C par défaut). Quand la température maximale prévue aujourd'hui est sous ce seuil (hystérésis de 2 °C) :
 
 - les volets se ferment **au coucher du soleil** si l'heure de fermeture prévue est plus tardive : la nuit, le vitrage ne fait que perdre de la chaleur. L'ouverture du matin n'est jamais retardée ;
 - de jour, **soleil sur la façade et ciel dégagé** (`sunny` ou `partlycloudy`, soleil à plus de 5° au-dessus de l'horizon) : ouverture complète pour profiter des apports solaires (règle `cold_sun`) ;
@@ -109,7 +109,7 @@ Renseignez un **seuil de journée froide** (section **Météo et soleil**, bloc 
 - sinon (façade à l'ombre, ciel couvert) : **volets fermés** (règle `cold`) ;
 - un changement d'ensoleillement doit durer 15 minutes pour être pris en compte.
 
-Priorités : pause, plage horaire et nuit, puis **journée chaude** (toujours prioritaire sur le mode froid), puis journée froide. Une fenêtre ouverte bloque toujours une fermeture. Laissez le seuil vide pour désactiver ce mode.
+Priorités : pause, plage horaire et nuit, puis **journée chaude** (toujours prioritaire sur le mode froid), puis journée froide. Une fenêtre ouverte bloque toujours une fermeture. La protection chaleur a elle aussi son interrupteur, activé par défaut.
 
 ### Configuration commune
 
@@ -119,7 +119,7 @@ Lorsque plusieurs groupes partagent les mêmes réglages, l'onglet **Configurati
 | --- | --- |
 | Horaires | Heures d'ouverture et de fermeture, horaires du week-end |
 | Jour et nuit | Méthode (horaires seuls, soleil ou capteur) et tous ses réglages |
-| Météo et soleil | Prévisions météo, seuil de journée chaude, position en cas de chaleur, élévation solaire minimale, seuil de journée froide, plage d'ouverture garantie |
+| Météo et soleil | Prévisions météo, activation et seuil de journée chaude, position en cas de chaleur, élévation solaire minimale, activation et seuil de journée froide, plage d'ouverture garantie |
 
 Dans chaque groupe, ces sections portent un sélecteur **Commune / Propre au groupe** :
 

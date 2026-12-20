@@ -9,6 +9,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from custom_components.cover_manager.const import (
+    CONF_HEAT_ENABLED,
     CONF_HEAT_THRESHOLD,
     CONF_WEATHER,
     DEFAULTS,
@@ -154,6 +155,12 @@ class HeatAnticipationTests(unittest.IsolatedAsyncioTestCase):
         data = await self.update()
         self.assertEqual((data["rule"], data["forecast_max"]), (RULE_DAY, None))
         self.assertEqual(self.forecast_calls(), [])
+
+    async def test_heat_toggle_off_keeps_covers_open(self):
+        self.coordinator.opts[CONF_HEAT_ENABLED] = False
+        data = await self.update()
+        self.assertEqual((data["target"], data["rule"]), (100, RULE_DAY))
+        self.assertFalse(data["details"]["chaleur"]["active"])
 
     async def test_custom_threshold_and_night_priority(self):
         self.coordinator.opts[CONF_HEAT_THRESHOLD] = 33

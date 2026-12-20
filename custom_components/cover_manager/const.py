@@ -22,7 +22,9 @@ CONF_AZIMUTH_MIN = "azimuth_min"
 CONF_AZIMUTH_MAX = "azimuth_max"
 CONF_MIN_ELEVATION = "min_elevation"
 CONF_WINDOW_SENSORS = "window_sensors"
-# Bêta : journées froides. Seuil vide = mode froid désactivé.
+# Activation des journées chaudes et froides (bêta), chacune par un interrupteur.
+CONF_HEAT_ENABLED = "heat_enabled"
+CONF_COLD_ENABLED = "cold_enabled"
 CONF_COLD_THRESHOLD = "cold_threshold"
 # Plage d'ouverture garantie d'une journée froide : jamais dans le noir.
 CONF_COLD_OPEN_START = "cold_open_start"
@@ -43,8 +45,8 @@ INHERITABLE_SECTIONS = {
         CONF_LUX_SENSOR, CONF_LUX_OPEN, CONF_LUX_CLOSE, CONF_LUX_DELAY,
     ),
     CONF_INHERIT_HEAT: (
-        CONF_WEATHER, CONF_HEAT_THRESHOLD, CONF_HEAT_POSITION, CONF_MIN_ELEVATION,
-        CONF_COLD_THRESHOLD, CONF_COLD_OPEN_START, CONF_COLD_OPEN_END,
+        CONF_WEATHER, CONF_HEAT_ENABLED, CONF_HEAT_THRESHOLD, CONF_HEAT_POSITION,
+        CONF_MIN_ELEVATION, CONF_COLD_ENABLED, CONF_COLD_THRESHOLD, CONF_COLD_OPEN_START, CONF_COLD_OPEN_END,
     ),
 }
 INHERITABLE_KEYS = frozenset(k for keys in INHERITABLE_SECTIONS.values() for k in keys)
@@ -65,6 +67,10 @@ DEFAULTS = {
     CONF_AZIMUTH_MIN: 90,
     CONF_AZIMUTH_MAX: 270,
     CONF_MIN_ELEVATION: 15,
+    # La protection chaleur reste active par défaut, comme avant l'interrupteur.
+    CONF_HEAT_ENABLED: True,
+    CONF_COLD_ENABLED: False,
+    CONF_COLD_THRESHOLD: 6,
     CONF_COLD_OPEN_START: "11:00:00",
     CONF_COLD_OPEN_END: "15:00:00",
 }
