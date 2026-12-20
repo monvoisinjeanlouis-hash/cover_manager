@@ -76,20 +76,33 @@ const SECTIONS = [
     ],
   },
   {
-    title: "Météo et soleil", icon: "mdi:thermometer-high",
+    title: "Météo et soleil", icon: "mdi:weather-partly-cloudy",
     inherit: "inherit_heat",
-    description: "Si la température maximale prévue aujourd'hui atteint le seuil, les volets se ferment à la position choisie "
-      + "dès que le soleil est dans l'axe de la façade (voir l'orientation, propre à chaque groupe) et assez haut (élévation minimale). "
-      + "Ils se rouvrent quand le soleil quitte la façade. Ne s'applique que de jour, et seulement si une entité météo est choisie. "
-      + "Bêta — journée froide : si le maximum prévu est sous le seuil froid, les volets se ferment au coucher du soleil, "
-      + "s'ouvrent en grand quand le soleil est sur la façade par ciel dégagé, et restent à la position froid sinon (jamais fermés en journée). "
-      + "Laissez le seuil froid vide pour désactiver ce mode.",
+    description: "La température maximale prévue aujourd'hui par l'entité météo décide si la journée est chaude, froide ou normale. "
+      + "Sans entité météo, aucun des deux modes ne s'applique.",
+    // Sous-blocs affichés séparément ; les champs restent ceux de la section (même héritage).
+    groups: [
+      {
+        title: "Journée chaude", icon: "mdi:thermometer-high", tone: "red",
+        keys: ["heat_threshold", "heat_position", "min_elevation"],
+        description: "Si le maximum prévu atteint le seuil, les volets se ferment à la position choisie dès que le soleil est dans l'axe "
+          + "de la façade (voir l'orientation, propre à chaque groupe) et assez haut (élévation minimale). "
+          + "Ils se rouvrent quand le soleil quitte la façade. Ne s'applique que de jour.",
+      },
+      {
+        title: "Journée froide (bêta)", icon: "mdi:snowflake", tone: "blue",
+        keys: ["cold_threshold", "cold_position"],
+        description: "Si le maximum prévu est sous le seuil, les volets se ferment au coucher du soleil, s'ouvrent en grand quand le soleil "
+          + "est sur la façade par ciel dégagé, et restent à la position froid sinon (jamais fermés en journée). "
+          + "Laissez le seuil vide pour désactiver ce mode.",
+      },
+    ],
     fields: [
       { key: "weather_entity", label: "Prévisions météo", type: "entity", domain: "weather" },
       { key: "heat_threshold", label: "Seuil de journée chaude", type: "number", min: 10, max: 45, step: 0.5, unit: "°C max prévu" },
       { key: "heat_position", label: "Position en cas de chaleur", type: "number", min: 0, max: 100, step: 5, unit: "% ouvert" },
       { key: "min_elevation", label: "Élévation solaire minimale", type: "number", min: 0, max: 90, step: 1, unit: "°" },
-      { key: "cold_threshold", label: "Seuil de journée froide (bêta)", type: "number", min: -20, max: 15, step: 0.5, unit: "°C max prévu, vide = désactivé" },
+      { key: "cold_threshold", label: "Seuil de journée froide", type: "number", min: -20, max: 15, step: 0.5, unit: "°C max prévu, vide = désactivé" },
       { key: "cold_position", label: "Position par temps froid à l'ombre", type: "number", min: 20, max: 80, step: 5, unit: "% ouvert" },
     ],
   },
@@ -661,6 +674,22 @@ class CoverManagerPanel extends HTMLElement {
     </div>`;
   }
 
+  // Champs d'une section, avec ses éventuels sous-blocs titrés (`groups`).
+  _fieldsBody(s, src, locked) {
+    const grid = (fields) => `<div class="grid">${fields.map((f) => this._field(f, src, locked)).join("")}</div>`;
+    const grouped = new Set((s.groups || []).flatMap((g) => g.keys));
+    const loose = s.fields.filter((f) => !grouped.has(f.key));
+    return `
+      ${s.description ? `<p class="sub small section-hint">${esc(s.description)}</p>` : ""}
+      ${loose.length ? grid(loose) : ""}
+      ${(s.groups || []).map((g) => `
+        <div class="subgroup">
+          <div class="subgroup-head">${this._icon(g.icon, locked ? "grey" : g.tone, 28)}<span class="lname">${esc(g.title)}</span></div>
+          ${g.description ? `<p class="sub small section-hint">${esc(g.description)}</p>` : ""}
+          ${grid(s.fields.filter((f) => g.keys.includes(f.key)))}
+        </div>`).join("")}`;
+  }
+
   _sections() {
     const list = this._mode === "central"
       ? SECTIONS.filter((s) => s.inherit)
@@ -671,9 +700,7 @@ class CoverManagerPanel extends HTMLElement {
       const locked = this._locked(s);
       const src = locked ? this._centralValues() : this._draft;
       const count = s.fields[0].type === "covers" ? `<span class="count">${(this._draft.covers || []).length}</span>` : "";
-      const body = s.daynight ? this._dayNightBody(s, src, locked) : `
-        ${s.description ? `<p class="sub small section-hint">${esc(s.description)}</p>` : ""}
-        <div class="grid">${s.fields.map((f) => this._field(f, src, locked)).join("")}</div>`;
+      const body = s.daynight ? this._dayNightBody(s, src, locked) : this._fieldsBody(s, src, locked);
       return `
       <section class="card pad ${locked ? "inherited" : ""}">
         <div class="card-head">
@@ -1255,6 +1282,8 @@ const STYLE = `
   .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
   .count { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; margin-left: 8px; padding: 0 6px; box-sizing: border-box; border-radius: 11px; font-size: 12px; font-weight: 600; background: var(--secondary-background-color); color: var(--secondary-text-color); vertical-align: middle; }
   .section-hint, .mode-note { margin: 0; }
+  .subgroup { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--divider-color); }
+  .subgroup-head { display: flex; align-items: center; gap: 10px; }
 
   /* Choix Commune / Propre au groupe */
   .seg { display: inline-flex; gap: 6px; flex-wrap: wrap; }
