@@ -81,3 +81,5 @@ PANEL_COMPONENT = "cover-manager-panel"
 PANEL_TITLE = "Volets"
 PANEL_ICON = "mdi:window-shutter-cog"
 PANEL_STATIC_URL = "/cover_manager_static"
+# Carte de tableau de bord (type: custom:cover-manager-card), servie avec le panneau.
+CARD_FILE = "cover-manager-card.js"

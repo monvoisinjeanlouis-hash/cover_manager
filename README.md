@@ -15,6 +15,7 @@ Simple Cover Manager est une intégration personnalisée [Home Assistant](https:
 - Interrupteur pour mettre temporairement l'automatisme en pause.
 - Capteur indiquant la règle active, la position cible et la raison de la décision.
 - Panneau de gestion dans l'interface, avec un raccourci facultatif dans le menu latéral.
+- Carte de tableau de bord illustrée : règle active, position, plage horaire du jour et prochains changements de chaque groupe.
 - Configuration commune : horaires, méthode jour/nuit et protection chaleur réglés une fois, puis hérités ou personnalisés section par section dans chaque groupe.
 
 ## Installation
@@ -58,6 +59,45 @@ Simple Cover Manager ajoute une page **Gestion des volets** (`/cover-manager`), 
 - créer un groupe avec **Nouveau groupe** : nom, volets et options dans un seul formulaire, pré-rempli avec les valeurs par défaut ;
 - supprimer un groupe avec **Supprimer le groupe**, après confirmation. Son interrupteur et son capteur sont supprimés avec lui. Supprimer le dernier groupe retire aussi cette page ;
 - corriger ou supprimer un groupe qui n'a pas pu se charger : il est rechargé à l'enregistrement.
+
+### Carte de tableau de bord
+
+Simple Cover Manager fournit une carte pour vos tableaux de bord, chargée automatiquement : aucune ressource à déclarer. Dans le mode édition d'un tableau de bord, cliquez sur **Ajouter une carte** et cherchez **Simple Cover Manager**, ou ajoutez-la en YAML :
+
+```yaml
+type: custom:cover-manager-card
+```
+
+Pour chaque groupe, la carte affiche :
+
+- la règle active et la position cible, avec la raison de la décision ;
+- l'ouverture moyenne réelle des volets, et un repère pour la cible lorsqu'elle diffère ;
+- la plage d'ouverture du jour sur 24 heures, avec l'heure actuelle ; une icône signale une heure ajustée au lever ou au coucher du soleil ;
+- les **prochains changements** : prochaine ouverture et prochaine fermeture, aujourd'hui ou demain (horaires du week-end compris). Avec un capteur de luminosité, ces heures sont des bornes (*au plus tôt*, *au plus tard*) : un matin sombre retarde l'ouverture, un soir couvert avance la fermeture. Le jour même, l'ouverture annoncée tient compte de la confirmation lumineuse (déjà acquise, en cours ou à commencer) ;
+- un passage jour/nuit en cours de confirmation, une journée chaude prévue et les ouvertures qui bloquent une fermeture ;
+- un bouton pour mettre l'automatisme en pause ou le réactiver. Cliquer sur un groupe ouvre le détail du capteur **Règle active**.
+
+Le bandeau résume l'état des groupes et le prochain changement, tous groupes confondus. Son illustration suit le soleil (jour ou nuit) et le thème clair ou sombre ; le volet dessiné descend selon l'ouverture moyenne demandée.
+
+Contrairement au panneau de gestion, la carte est utilisable par tous les utilisateurs : elle ne lit que les entités du capteur et de l'interrupteur.
+
+| Option | Description | Par défaut |
+| --- | --- | --- |
+| `title` | Titre du bandeau ; vide pour le masquer | `Volets` |
+| `entities` | Capteurs **Règle active** des groupes à afficher, dans cet ordre | tous les groupes, par ordre alphabétique |
+| `illustration` | Bandeau illustré | `true` |
+| `show_timeline` | Plage horaire du jour | `true` |
+| `show_next` | Prochains changements | `true` |
+| `show_covers` | Position et situation de chaque volet | `false` |
+
+```yaml
+type: custom:cover-manager-card
+title: Rez-de-chaussée
+entities:
+  - sensor.salon_regle_active
+  - sensor.cuisine_regle_active
+show_covers: true
+```
 
 ### Configuration commune
 
@@ -171,6 +211,8 @@ Si vous n'avez pas de capteur de luminosité extérieure, activez **Suivre le le
 - Un décalage qui ferait sortir l'heure de la journée est ramené à minuit. Les jours sans lever ou sans coucher du soleil (régions polaires), seule la plage horaire s'applique.
 - Lorsqu'un capteur de luminosité est configuré, il reste prioritaire et cette option est ignorée.
 
+Hors de la plage horaire, les volets restent fermés, mais la confirmation du jour continue d'être suivie : si la luminosité dépasse le seuil d'ouverture pendant tout le délai avant l'heure d'ouverture, les volets s'ouvrent **dès le début de la plage**. Si la lumière arrive moins d'un délai avant l'heure d'ouverture, l'ouverture a lieu à la fin du délai. Une baisse sous le seuil d'ouverture, même brève, fait recommencer le délai.
+
 Si un capteur est configuré mais absent, indisponible, inconnu ou fournit une valeur non numérique ou non finie, l'état jour/nuit déjà établi est conservé dans la plage horaire et les délais de confirmation sont remis à zéro.
 
 Au démarrage ou au rechargement de l'intégration, le jour et la nuit ne sont pas encore déterminés. Dans la plage horaire, **aucun ordre d'ouverture ou de fermeture n'est envoyé** avant confirmation lumineuse : les volets conservent leur position actuelle, notamment pendant le démarrage de Zigbee2MQTT. Une luminosité supérieure au seuil d'ouverture pendant tout le délai confirme le jour ; une luminosité inférieure au seuil de fermeture pendant tout le délai confirme la nuit. Entre les seuils ou à égalité, l'attente continue sans limite de temps. Toute mesure inutilisable interrompt la confirmation, qui doit recommencer intégralement au retour du capteur. La fermeture hors plage horaire reste prioritaire, même sans mesure lumineuse ou pendant cette attente.
@@ -222,7 +264,9 @@ Pour ces exemples, supposons que l'automatisme est actif et que les réglages so
 | Situation | Décision |
 | --- | --- |
 | À 07:30, hors plage horaire | **Nuit**, cible `0 %`, quelle que soit la luminosité. |
-| En état nuit, 600 lx sont observés pendant 10 minutes à partir de 08:00 | Passage en **jour**, cible `100 %`. Avant confirmation, la cible reste `0 %`. |
+| En état nuit, 600 lx sont observés pendant 10 minutes à partir de 08:00 | Passage en **jour** à 08:10, cible `100 %`. Avant confirmation, la cible reste `0 %`. |
+| Il fait 600 lx depuis 07:00 | Passage en **jour** dès 08:00 : le délai a été confirmé avant la plage horaire. |
+| La luminosité dépasse 500 lx à 07:55 | Passage en **jour** à 08:05, à la fin du délai. |
 | En état jour, 150 lx sont observés pendant 10 minutes | Passage en **nuit**, cible `0 %`. Une baisse plus courte ne suffit pas. |
 | À 10:00, il fait encore 20 °C, la météo prévoit 32 °C et le soleil arrive sur la façade | **Chaleur**, cible `30 %`, sans attendre que la température monte. |
 | La météo prévoit 25 °C | Les volets restent à `100 %` toute la journée, même au soleil. |
@@ -252,10 +296,11 @@ Le capteur expose les attributs suivants :
 - `fermeture_bloquee_par` : liste des capteurs d'ouverture actuellement ouverts, susceptibles de bloquer une fermeture ;
 - `temperature_max_prevue` : température maximale prévue aujourd'hui, ou `null` sans entité météo ou sans prévision disponible ;
 - `regle_depuis` : date et heure du dernier changement de règle ou de cible ;
-- `details` : facteurs de la décision (`plage_horaire`, `jour`, `luminosite`, `confirmation`, `chaleur`), vide en pause ;
+- `details` : facteurs de la décision (`plage_horaire`, `jour`, `luminosite`, `confirmation`, `chaleur`, `prochains`), vide en pause ;
+- `prochains_changements` : prochaine ouverture et prochaine fermeture prévues par la plage horaire, chacune avec son `type` (`ouverture` ou `fermeture`), son `heure`, sa `cible`, `soleil` (heure ajustée au lever ou au coucher) et `selon_luminosite` (heure indicative, la luminosité décide) ; vide en pause ;
 - `volets` : pour chaque volet, sa position, la dernière cible mémorisée (`cible_memorisee`) et son `statut` (`a_la_cible`, `ordre_envoye`, `en_mouvement`, `deplace_manuellement`, `fermeture_bloquee`, `indisponible`, `sans_ordre`, `position_non_geree`, `non_verifiable`, `en_attente`).
 
-Les attributs `regle_depuis`, `details` et `volets` servent au diagnostic en direct et ne sont pas enregistrés dans l'historique.
+Les attributs `regle_depuis`, `details`, `volets` et `prochains_changements` servent au diagnostic en direct et ne sont pas enregistrés dans l'historique.
 
 ## Dépannage
 

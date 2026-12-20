@@ -20,6 +20,7 @@ from homeassistant.loader import async_get_integration
 from .config_flow import _central_schema, _options_schema
 from .const import (
     CONF_COVERS,
+    CARD_FILE,
     CONF_SHOW_IN_SIDEBAR,
     DATA_CENTRAL,
     DEFAULTS,
@@ -83,6 +84,8 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         show_in_sidebar=stored.get(CONF_SHOW_IN_SIDEBAR, True),
         module_url=f"{PANEL_STATIC_URL}/cover-manager-panel.js?v={version}",
     )
+    # Carte de tableau de bord : chargée sur toutes les pages, sans ressource à déclarer.
+    frontend.add_extra_js_url(hass, f"{PANEL_STATIC_URL}/{CARD_FILE}?v={version}")
     # Chargée avant les groupes : leurs coordinateurs la lisent dès le démarrage.
     hass.data[DATA_CENTRAL] = stored.get(CONF_CENTRAL) or _central_defaults()
 

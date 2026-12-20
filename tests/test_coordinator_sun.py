@@ -1,14 +1,16 @@
 """Tests du mode lever/coucher du soleil, sans capteur de luminosité."""
 
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from custom_components.cover_manager.const import (
     CONF_CLOSE_TIME,
+    CONF_LUX_DELAY,
     CONF_LUX_SENSOR,
     CONF_OPEN_TIME,
+    CONF_OPEN_TIME_WE,
     CONF_SUN_MODE,
     CONF_SUNRISE_OFFSET,
     CONF_SUNSET_OFFSET,
@@ -19,7 +21,9 @@ from custom_components.cover_manager.const import (
 from custom_components.cover_manager.coordinator import CoverManagerCoordinator
 
 
-class SunModeTests(unittest.TestCase):
+class SunFixture(unittest.TestCase):
+    """Groupe en mode soleil, horaires et heures astronomiques simulés."""
+
     def setUp(self):
         # Les heures astronomiques simulées sont en UTC, comme le fuseau des tests.
         self.now = datetime(2026, 12, 2, 12)
@@ -42,7 +46,10 @@ class SunModeTests(unittest.TestCase):
             _sensor_problems={},
             _forecast_max=None,
         )
-        for name in ("_float", "_sustained", "_evaluate", "_sun_time", "_result", "_cover_details"):
+        for name in (
+            "_float", "_sustained", "_evaluate", "_sun_time", "_result", "_cover_details",
+            "_window", "_upcoming",
+        ):
             method = getattr(CoverManagerCoordinator, name)
             setattr(self.coordinator, name, method.__get__(self.coordinator))
         clock = patch(
@@ -57,10 +64,15 @@ class SunModeTests(unittest.TestCase):
         }
         astral = patch(
             "custom_components.cover_manager.coordinator.get_astral_event_date",
-            side_effect=lambda _hass, event, _date: self.sun[event],
+            side_effect=self.astral_event,
         )
         astral.start()
         self.addCleanup(astral.stop)
+
+    def astral_event(self, _hass, event, day):
+        # Mêmes heures chaque jour, à la date demandée (aujourd'hui ou demain).
+        when = self.sun[event]
+        return when and when.replace(year=day.year, month=day.month, day=day.day)
 
     def evaluate(self):
         return self.coordinator._evaluate()
@@ -76,6 +88,9 @@ class SunModeTests(unittest.TestCase):
     def at(self, hour, minute=0):
         self.now = self.now.replace(hour=hour, minute=minute)
 
+
+
+class SunModeTests(SunFixture):
     def test_opens_at_sunrise_and_closes_at_sunset(self):
         self.at(8, 29)
         self.assert_night()
@@ -150,3 +165,171 @@ class SunModeTests(unittest.TestCase):
         self.lux.state = "600"
         self.at(18)
         self.assert_day()
+
+
+class UpcomingTests(SunFixture):
+    """Prochains changements affichés par la carte de tableau de bord."""
+
+    def upcoming(self):
+        return [
+            (e["type"], e["heure"], e["soleil"])
+            for e in self.coordinator._upcoming(self.now)
+        ]
+
+    def test_next_closing_today_then_opening_tomorrow(self):
+        self.at(12)
+        self.assertEqual(
+            self.upcoming(),
+            [
+                ("fermeture", "2026-12-02T17:00:00", True),
+                ("ouverture", "2026-12-03T08:30:00", True),
+            ],
+        )
+
+    def test_before_opening_both_changes_are_today(self):
+        self.at(6)
+        self.assertEqual(
+            self.upcoming(),
+            [
+                ("ouverture", "2026-12-02T08:30:00", True),
+                ("fermeture", "2026-12-02T17:00:00", True),
+            ],
+        )
+
+    def test_weekend_schedule_applies_to_tomorrow(self):
+        self.coordinator.opts[CONF_SUN_MODE] = False
+        self.coordinator.opts[CONF_OPEN_TIME_WE] = "10:00:00"
+        self.now = datetime(2026, 12, 4, 22)  # Vendredi soir.
+        self.assertEqual(
+            self.upcoming(),
+            [
+                ("ouverture", "2026-12-05T10:00:00", False),
+                ("fermeture", "2026-12-05T21:00:00", False),
+            ],
+        )
+
+    def test_light_sensor_marks_times_as_bounds(self):
+        self.coordinator.opts[CONF_LUX_SENSOR] = "sensor.lux"
+        self.coordinator._day = True
+        self.at(12)
+        events = self.coordinator._upcoming(self.now)
+        # Le capteur remplace le suivi du soleil : la plage horaire seule s'applique.
+        self.assertEqual(events[0]["heure"], "2026-12-02T21:00:00")
+        self.assertTrue(all(e["selon_luminosite"] for e in events))
+
+    def test_light_sensor_opening_tomorrow_is_the_opening_time(self):
+        # La lumière peut être confirmée avant l'heure d'ouverture.
+        self.coordinator.opts[CONF_LUX_SENSOR] = "sensor.lux"
+        self.at(22)
+        self.assertEqual(
+            self.upcoming()[0], ("ouverture", "2026-12-03T07:00:00", False)
+        )
+
+    def test_night_in_window_can_still_open_today(self):
+        # Mode nuit dans la plage : au plus tôt après un délai complet.
+        self.coordinator.opts[CONF_LUX_SENSOR] = "sensor.lux"
+        self.at(12)
+        self.assertEqual(
+            self.upcoming()[0], ("ouverture", "2026-12-02T12:10:00", False)
+        )
+
+    def test_confirmation_in_progress_sets_the_opening(self):
+        self.coordinator.opts[CONF_LUX_SENSOR] = "sensor.lux"
+        self.at(6, 55)
+        self.coordinator._since["bright"] = self.now.replace(minute=52)
+        self.assertEqual(
+            self.upcoming()[0], ("ouverture", "2026-12-02T07:02:00", False)
+        )
+
+    def test_too_late_to_confirm_the_day(self):
+        self.coordinator.opts[CONF_LUX_SENSOR] = "sensor.lux"
+        self.coordinator.opts[CONF_LUX_DELAY] = 30
+        self.at(20, 45)
+        self.assertEqual(
+            self.upcoming(),
+            [
+                ("ouverture", "2026-12-03T07:00:00", False),
+                ("fermeture", "2026-12-03T21:00:00", False),
+            ],
+        )
+
+    def test_empty_window_has_no_change_that_day(self):
+        self.coordinator.opts[CONF_SUN_MODE] = False
+        self.coordinator.opts[CONF_OPEN_TIME] = "21:00:00"
+        self.assertEqual(self.upcoming(), [])
+
+    def test_result_exposes_upcoming_changes(self):
+        self.at(12)
+        self.coordinator.covers = []
+        self.evaluate()
+        result = self.coordinator._result(100, RULE_DAY, "", [], self.now)
+        self.assertEqual(
+            [e["type"] for e in result["details"]["prochains"]],
+            ["fermeture", "ouverture"],
+        )
+
+
+class EarlyLightTests(SunFixture):
+    """Lumière établie avant l'heure d'ouverture (07:00, délai 10 min)."""
+
+    def setUp(self):
+        super().setUp()
+        self.coordinator.opts[CONF_LUX_SENSOR] = "sensor.lux"
+        self.coordinator.covers = []
+
+    def run_until_day(self, light):
+        """Avance minute par minute ; `light(heure)` donne la luminosité."""
+        while True:
+            self.lux.state = str(light(self.now))
+            target, rule, _ = self.evaluate()
+            if rule == RULE_DAY:
+                return self.now.strftime("%H:%M")
+            self.assertEqual(target, 0)  # Jamais d'ouverture avant ce moment.
+            self.now += timedelta(minutes=1)
+
+    def announced(self):
+        result = self.coordinator._result(0, RULE_NIGHT, "", [], self.now)
+        return result["details"]["prochains"][0]["heure"][11:16]
+
+    def test_light_confirmed_before_opening_opens_at_opening_time(self):
+        self.at(6)
+        self.assertEqual(self.run_until_day(lambda _: 800), "07:00")
+
+    def test_light_just_before_opening_finishes_its_delay(self):
+        self.at(6, 30)
+        opened = self.run_until_day(
+            lambda now: 800 if now >= now.replace(hour=6, minute=55) else 50
+        )
+        self.assertEqual(opened, "07:05")
+
+    def test_dark_spell_before_opening_restarts_the_delay(self):
+        self.at(6, 30)
+        dip = lambda now: 50 if now.replace(hour=6, minute=58) <= now < now.replace(
+            hour=6, minute=59
+        ) else 800
+        self.assertEqual(self.run_until_day(dip), "07:09")
+
+    def test_announced_opening_matches_the_engine(self):
+        # La lumière arrive à 06:55 : la carte annonce 07:05, le moteur ouvre à 07:05.
+        self.at(6, 55)
+        self.lux.state = "800"
+        self.evaluate()
+        announced = self.announced()
+        self.assertEqual(announced, "07:05")
+        self.assertEqual(self.run_until_day(lambda _: 800), announced)
+
+    def test_no_confirmation_chip_before_the_window(self):
+        self.at(6, 50)
+        self.lux.state = "800"
+        self.evaluate()
+        result = self.coordinator._result(0, RULE_NIGHT, "", [], self.now)
+        self.assertNotIn("confirmation", result["details"])
+        self.assertEqual(self.announced(), "07:00")
+
+    def test_closing_at_end_of_window_stays_immediate(self):
+        self.coordinator._day = True
+        self.lux.state = "800"
+        self.at(20, 59)
+        self.assertEqual(self.evaluate()[1], RULE_DAY)
+        self.at(21)
+        self.assertEqual(self.evaluate()[:2], (0, RULE_NIGHT))

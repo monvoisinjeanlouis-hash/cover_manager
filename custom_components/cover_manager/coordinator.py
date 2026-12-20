@@ -279,6 +279,79 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             self._sensor_problems[weather] = problem
 
     # ------------------------------------------------------------ règles
+    def _window(self, when: datetime) -> dict:
+        """Plage horaire effective du jour de `when`.
+
+        Les horaires du week-end remplacent les horaires standard lorsqu'ils
+        sont renseignés. Sans capteur de luminosité, le lever et le coucher du
+        soleil (décalés) resserrent la plage : on ouvre au plus tard des deux
+        heures d'ouverture et on ferme au plus tôt des deux heures de fermeture.
+        """
+        o = self.opts
+        # Les jours 5 et 6 représentent samedi et dimanche.
+        weekend = when.weekday() >= 5
+        open_s = (o.get(CONF_OPEN_TIME_WE) if weekend else None) or o[CONF_OPEN_TIME]
+        close_s = (o.get(CONF_CLOSE_TIME_WE) if weekend else None) or o[CONF_CLOSE_TIME]
+        open_t, close_t = dt_util.parse_time(open_s), dt_util.parse_time(close_s)
+        sun_open = sun_close = False
+        if o.get(CONF_SUN_MODE) and not o.get(CONF_LUX_SENSOR):
+            sunrise = self._sun_time("sunrise", o[CONF_SUNRISE_OFFSET], when)
+            sunset = self._sun_time("sunset", o[CONF_SUNSET_OFFSET], when)
+            _LOGGER.debug(
+                "%s : %s lever décalé=%s, coucher décalé=%s (décalages %s/%s min)",
+                self.entry.title, when.date(), sunrise, sunset,
+                o[CONF_SUNRISE_OFFSET], o[CONF_SUNSET_OFFSET],
+            )
+            if sunrise is not None and sunrise > open_t:
+                open_t, sun_open = sunrise, True
+            if sunset is not None and sunset < close_t:
+                close_t, sun_close = sunset, True
+        return {
+            "open": open_t, "close": close_t, "weekend": weekend,
+            "sun_open": sun_open, "sun_close": sun_close,
+        }
+
+    def _upcoming(self, now: datetime) -> list[dict]:
+        """Prochaine ouverture et prochaine fermeture prévues par la plage horaire.
+
+        Avec un capteur de luminosité, l'heure d'ouverture est la plus précoce
+        possible et l'heure de fermeture la plus tardive : la lumière peut
+        retarder l'ouverture ou avancer la fermeture. Aujourd'hui, l'ouverture
+        au plus tôt tient compte de la confirmation du jour : déjà acquise, en
+        cours, ou à commencer maintenant ; demain, c'est l'heure d'ouverture.
+        """
+        lux = bool(self.opts.get(CONF_LUX_SENSOR))
+        delay = timedelta(minutes=self.opts[CONF_LUX_DELAY])
+        found: dict[str, dict] = {}
+        for offset in (0, 1):
+            day = now + timedelta(days=offset)
+            w = self._window(day)
+            opening = datetime.combine(day.date(), w["open"], tzinfo=now.tzinfo)
+            closing = datetime.combine(day.date(), w["close"], tzinfo=now.tzinfo)
+            if opening >= closing:
+                continue  # Plage vide ce jour-là : les volets restent fermés.
+            if offset == 0 and lux:
+                if self._day and opening <= now:
+                    opening = None  # Déjà ouverts : seule la fermeture reste.
+                else:
+                    start = self._since.get("bright", now)
+                    opening = max(opening, start + delay)
+                    if opening >= closing:
+                        continue  # Le jour ne peut plus être confirmé aujourd'hui.
+            for kind, when, sun in (
+                ("ouverture", opening, w["sun_open"]),
+                ("fermeture", closing, w["sun_close"]),
+            ):
+                if when is not None and when > now and kind not in found:
+                    found[kind] = {
+                        "type": kind,
+                        "heure": when.replace(microsecond=0).isoformat(),
+                        "cible": 100 if kind == "ouverture" else 0,
+                        "soleil": sun,
+                        "selon_luminosite": lux,
+                    }
+        return sorted(found.values(), key=lambda e: e["heure"])
+
     def _evaluate(self) -> tuple[int | None, str, str]:
         """Évalue l'ensemble de l'algorithme et retourne (position, règle, motif).
 
@@ -287,44 +360,22 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         """
         o = self.opts
         now = dt_util.now()
-        # Les jours 5 et 6 représentent samedi et dimanche.
-        weekend = now.weekday() >= 5
-
-        # Les horaires du week-end remplacent les horaires standard lorsqu'ils
-        # sont renseignés ; sinon, on conserve les horaires de semaine.
-        open_s = (o.get(CONF_OPEN_TIME_WE) if weekend else None) or o[CONF_OPEN_TIME]
-        close_s = (o.get(CONF_CLOSE_TIME_WE) if weekend else None) or o[CONF_CLOSE_TIME]
-        open_t, close_t = dt_util.parse_time(open_s), dt_util.parse_time(close_s)
         lux_sensor = o.get(CONF_LUX_SENSOR)
-
-        # Sans capteur de luminosité, le lever et le coucher du soleil (décalés)
-        # resserrent la plage horaire : on ouvre au plus tard des deux heures
-        # d'ouverture et on ferme au plus tôt des deux heures de fermeture.
-        sun_note = ""
-        if o.get(CONF_SUN_MODE) and not lux_sensor:
-            sunrise = self._sun_time("sunrise", o[CONF_SUNRISE_OFFSET], now)
-            sunset = self._sun_time("sunset", o[CONF_SUNSET_OFFSET], now)
-            _LOGGER.debug(
-                "%s : lever décalé=%s, coucher décalé=%s (décalages %s/%s min)",
-                self.entry.title, sunrise, sunset,
-                o[CONF_SUNRISE_OFFSET], o[CONF_SUNSET_OFFSET],
-            )
-            if sunrise is not None and sunrise > open_t:
-                open_t = sunrise
-                sun_note = ", lever du soleil"
-            if sunset is not None and sunset < close_t:
-                close_t = sunset
-                sun_note += ", coucher du soleil"
+        window = self._window(now)
+        open_t, close_t = window["open"], window["close"]
+        sun_note = (", lever du soleil" if window["sun_open"] else "") + (
+            ", coucher du soleil" if window["sun_close"] else ""
+        )
         in_window = open_t <= now.time() < close_t
         span = f"{open_t:%H:%M}–{close_t:%H:%M}{sun_note}"
         self._diag = {
             "plage_horaire": {
                 "ouverture": f"{open_t:%H:%M}",
                 "fermeture": f"{close_t:%H:%M}",
-                "week_end": weekend,
+                "week_end": window["weekend"],
                 "dans_la_plage": in_window,
-                "ouverture_soleil": "lever" in sun_note,
-                "fermeture_soleil": "coucher" in sun_note,
+                "ouverture_soleil": window["sun_open"],
+                "fermeture_soleil": window["sun_close"],
             },
             "luminosite": None,
             "chaleur": None,
@@ -348,10 +399,15 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
         # --- Jour / nuit : horaires + luminosité (avec délai et hystérésis)
         reason = ""
-        # Hors plage horaire : passage forcé à la nuit et remise à zéro des délais.
+        # Hors plage horaire : passage forcé à la nuit. La confirmation du jour
+        # continue d'être suivie, sans rien ouvrir : une lumière déjà établie
+        # avant l'heure d'ouverture ouvre les volets dès le début de la plage.
         if not in_window:
             self._day = False
-            self._since.clear()
+            self._since.pop("dark", None)
+            self._sustained(
+                "bright", lux is not None and lux > o[CONF_LUX_OPEN], delay, now
+            )
             reason = f"hors plage horaire ({span})"
         elif lux_sensor and lux is None:
             # Une mesure manquante n'est pas une confirmation de jour ou de nuit.
@@ -499,9 +555,12 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         if details:
             details["jour"] = self._day
             # Une confirmation lumineuse en cours annonce le prochain changement.
+            # Hors plage horaire, l'ouverture attend l'heure d'ouverture : elle
+            # figure alors dans les prochains changements.
             delay = timedelta(minutes=self.opts[CONF_LUX_DELAY])
+            in_window = details["plage_horaire"]["dans_la_plage"]
             for key, label in (("bright", "jour"), ("dark", "nuit")):
-                if (since := self._since.get(key)) is not None and (
+                if (since := self._since.get(key)) is not None and in_window and (
                     details.get("luminosite") is not None
                 ):
                     details["confirmation"] = {
@@ -509,6 +568,8 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         "depuis": since.isoformat(),
                         "echeance": (since + delay).isoformat(),
                     }
+            # Prochains changements prévus par la plage horaire, pour les tableaux de bord.
+            details["prochains"] = self._upcoming(now)
         return {
             "target": target, "rule": rule, "reason": reason, "blocked_by": blocked_by,
             "forecast_max": self._forecast_max,

@@ -26,7 +26,9 @@ class RuleSensor(CoordinatorEntity[CoverManagerCoordinator], SensorEntity):
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = [RULE_PAUSED, RULE_WAITING, RULE_NIGHT, RULE_DAY, RULE_HEAT]
     # Détails de diagnostic : utiles en direct, inutiles dans l'historique.
-    _unrecorded_attributes = frozenset({"regle_depuis", "details", "volets"})
+    _unrecorded_attributes = frozenset(
+        {"regle_depuis", "details", "volets", "prochains_changements"}
+    )
 
     def __init__(
         self, coordinator: CoverManagerCoordinator, entry: CoverManagerConfigEntry
@@ -55,4 +57,5 @@ class RuleSensor(CoordinatorEntity[CoverManagerCoordinator], SensorEntity):
             "regle_depuis": d.get("since"),
             "details": d.get("details") or {},
             "volets": d.get("covers") or [],
+            "prochains_changements": (d.get("details") or {}).get("prochains") or [],
         }

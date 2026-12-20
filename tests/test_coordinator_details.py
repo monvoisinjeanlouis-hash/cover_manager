@@ -53,7 +53,7 @@ class DetailsTests(unittest.IsolatedAsyncioTestCase):
         )
         for name in (
             "_float", "_sustained", "_evaluate", "_apply", "_async_refresh_forecast",
-            "_forecast_problem", "_result", "_cover_details", "_sun_time",
+            "_forecast_problem", "_result", "_cover_details", "_sun_time", "_window", "_upcoming",
         ):
             method = getattr(CoverManagerCoordinator, name)
             setattr(self.coordinator, name, method.__get__(self.coordinator))
