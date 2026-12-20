@@ -32,7 +32,8 @@
           "heat_position": "Heat: position while the sun is on the facade (% open)",
           "min_elevation": "Heat: minimum sun elevation",
           "cold_threshold": "Cold (beta): cold day threshold (forecast max °C, empty = off)",
-          "cold_position": "Cold (beta): position in the shade (% open)",
+          "cold_open_start": "Cold (beta): guaranteed open window start",
+          "cold_open_end": "Cold (beta): guaranteed open window end",
           "azimuth_min": "Facade min sun azimuth",
           "azimuth_max": "Facade max sun azimuth",
           "window_sensors": "Door/window sensors (block closing)",
@@ -44,7 +45,7 @@
           "lux_sensor": "Day/night method based on light. When a sensor is selected, sunrise/sunset tracking is ignored.",
           "sun_mode": "Day/night method based on the sun, used only when no illuminance sensor is selected. Without either, only the schedule applies.",
           "inherit_schedule": "Shared settings are edited in the \"Cover management\" panel. An inherited section replaces the group's matching settings; azimuth and opening sensors stay specific to the group.",
-          "cold_threshold": "Beta. When the forecast max is below this threshold: close at sunset, fully open while the sun is on the facade under a clear sky, partial position otherwise. Uses the weather entity and the facade orientation."
+          "cold_threshold": "Beta. When the forecast max is below this threshold: close at sunset; by day, fully open while the sun is on the facade under a clear sky and during the guaranteed open window, closed otherwise. Hot days keep priority."
         }
       }
     }

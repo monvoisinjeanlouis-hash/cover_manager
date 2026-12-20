@@ -488,7 +488,11 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
         # Un passage nuit remet immédiatement le mode chaleur à zéro : la
         # protection thermique ne peut s'appliquer qu'en période de jour.
-        if not self._day:
+        # Journée froide : la plage d'ouverture garantie l'emporte sur une
+        # luminosité basse (temps sombre), mais pas sur la plage horaire.
+        if not self._day and in_window and self._cold and self._cold_open(now)[2]:
+            reason = "plage d'ouverture garantie (journée froide)"
+        elif not self._day:
             self._heat = False
             self._cold_sunny = None
             self._since.pop("cold_sun", None)
@@ -556,13 +560,22 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         facing = (lo <= az <= hi) if lo <= hi else (az >= lo or az <= hi)
         return az, el, facing
 
+    def _cold_open(self, now: datetime) -> tuple[time, time, bool]:
+        """Plage d'ouverture garantie d'une journée froide, et si `now` y est."""
+        o = self.opts
+        start = dt_util.parse_time(o[CONF_COLD_OPEN_START])
+        end = dt_util.parse_time(o[CONF_COLD_OPEN_END])
+        inside = start is not None and end is not None and start <= now.time() < end
+        return start, end, inside
+
     def _evaluate_cold(self, sun, fmax: float, now: datetime) -> tuple[int, str, str]:
-        """Journée froide (bêta) : profiter du soleil, sinon limiter les pertes.
+        """Journée froide (bêta) : profiter du soleil, sinon fermer.
 
         Soleil sur la façade et ciel dégagé : ouverture complète pour les
-        apports solaires et la lumière. Sinon : position partielle, jamais
-        fermée, pour ne pas rester dans le noir. Un changement d'ensoleillement
-        doit se maintenir quelques minutes pour éviter de réagir à chaque nuage.
+        apports solaires et la lumière. Dans la plage d'ouverture garantie :
+        ouverture complète, pour ne pas rester dans le noir. Sinon : volets
+        fermés. Un changement d'ensoleillement doit se maintenir quelques
+        minutes pour éviter de réagir à chaque nuage.
         """
         o = self.opts
         weather = self.hass.states.get(o.get(CONF_WEATHER) or "")
@@ -584,6 +597,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         else:
             self._since.pop("cold_sun", None)
         pending = self._since.get("cold_sun")
+        open_start, open_end, in_open = self._cold_open(now)
         self._diag["froid"].update(
             meteo=condition, ciel_degage=clear,
             azimut=None if az is None else round(az),
@@ -591,7 +605,8 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             azimut_min=o[CONF_AZIMUTH_MIN], azimut_max=o[CONF_AZIMUTH_MAX],
             elevation_min=COLD_MIN_ELEVATION,
             soleil_mesure=sunny, facade_ensoleillee=self._cold_sunny,
-            position=int(o[CONF_COLD_POSITION]),
+            plage_ouverte=f"{open_start:%H:%M}–{open_end:%H:%M}" if open_start and open_end else None,
+            dans_plage_ouverte=in_open,
             changement_prevu=(
                 None if pending is None
                 else (pending + timedelta(minutes=COLD_SUN_DELAY)).isoformat()
@@ -605,13 +620,18 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         head = f"journée froide prévue (max {fmax:.0f} °C)"
         if self._cold_sunny:
             return 100, RULE_COLD_SUN, f"{head}, soleil sur la façade : apports solaires"
+        if in_open:
+            return (
+                100, RULE_COLD_OPEN,
+                f"{head}, plage d'ouverture garantie ({open_start:%H:%M}–{open_end:%H:%M})",
+            )
         if not clear:
             why = f"ciel couvert ({condition})" if condition else "météo inconnue"
         elif not facing:
             why = "façade à l'ombre"
         else:
             why = "soleil trop bas"
-        return int(o[CONF_COLD_POSITION]), RULE_COLD, f"{head}, {why} : limitation des pertes"
+        return 0, RULE_COLD, f"{head}, {why} : volets fermés pour limiter les pertes"
 
     # ----------------------------------------------------------- action
     async def _async_update_data(self) -> CoordinatorData:

@@ -9,13 +9,18 @@ from custom_components.cover_manager.const import (
     CONF_AZIMUTH_MAX,
     CONF_AZIMUTH_MIN,
     CONF_CLOSE_TIME,
-    CONF_COLD_POSITION,
+    CONF_COLD_OPEN_END,
+    CONF_COLD_OPEN_START,
+    CONF_HEAT_THRESHOLD,
+    CONF_LUX_SENSOR,
     CONF_COLD_THRESHOLD,
     CONF_OPEN_TIME,
     CONF_WEATHER,
     DEFAULTS,
     RULE_COLD,
+    RULE_COLD_OPEN,
     RULE_COLD_SUN,
+    RULE_HEAT,
     RULE_DAY,
     RULE_NIGHT,
 )
@@ -50,7 +55,7 @@ class ColdDayTests(unittest.TestCase):
         )
         for name in (
             "_float", "_sustained", "_evaluate", "_sun_time", "_window", "_upcoming",
-            "_sun_on_facade", "_evaluate_cold",
+            "_sun_on_facade", "_evaluate_cold", "_cold_open",
         ):
             method = getattr(CoverManagerCoordinator, name)
             setattr(self.coordinator, name, method.__get__(self.coordinator))
@@ -82,19 +87,58 @@ class ColdDayTests(unittest.TestCase):
         self.sun.attributes["elevation"] = 8  # sous les 15° de la protection chaleur
         self.assertEqual(self.evaluate(), (100, RULE_COLD_SUN))
 
-    def test_cloudy_sky_uses_cold_position(self):
+    def test_cloudy_sky_closes_outside_open_window(self):
         self.weather.state = "cloudy"
         target, rule, reason = self.coordinator._evaluate()
-        self.assertEqual((target, rule), (50, RULE_COLD))
+        self.assertEqual((target, rule), (0, RULE_COLD))
         self.assertIn("ciel couvert (cloudy)", reason)
 
-    def test_shaded_facade_uses_cold_position(self):
+    def test_shaded_facade_closes_outside_open_window(self):
         self.coordinator.opts[CONF_AZIMUTH_MIN] = 300
         self.coordinator.opts[CONF_AZIMUTH_MAX] = 60  # façade nord
-        self.coordinator.opts[CONF_COLD_POSITION] = 40
         target, rule, reason = self.coordinator._evaluate()
-        self.assertEqual((target, rule), (40, RULE_COLD))
+        self.assertEqual((target, rule), (0, RULE_COLD))
         self.assertIn("façade à l'ombre", reason)
+
+    def test_open_window_opens_without_sun(self):
+        self.weather.state = "cloudy"
+        self.now = self.now.replace(hour=11)
+        self.assertEqual(self.evaluate(), (100, RULE_COLD_OPEN))
+        self.assertTrue(self.coordinator._diag["froid"]["dans_plage_ouverte"])
+        self.now = self.now.replace(hour=15)
+        self.assertEqual(self.evaluate(), (0, RULE_COLD))
+
+    def test_custom_open_window(self):
+        self.weather.state = "cloudy"
+        self.coordinator.opts[CONF_COLD_OPEN_START] = "09:30:00"
+        self.coordinator.opts[CONF_COLD_OPEN_END] = "16:00:00"
+        self.assertEqual(self.evaluate(), (100, RULE_COLD_OPEN))
+
+    def test_open_window_overrides_dark_lux(self):
+        self.coordinator.opts[CONF_LUX_SENSOR] = "sensor.lux"
+        self.states["sensor.lux"] = SimpleNamespace(state="5")
+        self.coordinator._day = False
+        self.weather.state = "rainy"
+        self.now = self.now.replace(hour=12)
+        target, rule, _ = self.coordinator._evaluate()
+        self.assertEqual((target, rule), (100, RULE_COLD_OPEN))
+
+    def test_open_window_does_not_override_dark_lux_on_mild_day(self):
+        self.coordinator.opts[CONF_LUX_SENSOR] = "sensor.lux"
+        self.states["sensor.lux"] = SimpleNamespace(state="5")
+        self.coordinator._day = False
+        self.coordinator._forecast_max = 12
+        self.now = self.now.replace(hour=12)
+        self.assertEqual(self.evaluate(), (0, RULE_NIGHT))
+
+    def test_hot_day_has_priority_over_cold(self):
+        # Seuils qui se chevauchent : la chaleur l'emporte, même dans la plage garantie.
+        self.coordinator.opts[CONF_HEAT_THRESHOLD] = 10
+        self.coordinator.opts[CONF_COLD_THRESHOLD] = 12
+        self.coordinator._forecast_max = 11
+        self.sun.attributes["elevation"] = 20
+        self.now = self.now.replace(hour=12)
+        self.assertEqual(self.evaluate(), (30, RULE_HEAT))
 
     def test_sunshine_change_must_last_fifteen_minutes(self):
         self.assertEqual(self.evaluate(), (100, RULE_COLD_SUN))
@@ -105,7 +149,7 @@ class ColdDayTests(unittest.TestCase):
         self.now += timedelta(minutes=14)
         self.assertEqual(self.evaluate(), (100, RULE_COLD_SUN))
         self.now += timedelta(minutes=1)
-        self.assertEqual(self.evaluate(), (50, RULE_COLD))
+        self.assertEqual(self.evaluate(), (0, RULE_COLD))
 
     def test_short_cloud_is_ignored(self):
         self.evaluate()
@@ -154,7 +198,7 @@ class ColdDayTests(unittest.TestCase):
         self.now = self.now.replace(hour=7, minute=45)
         self.coordinator._day = False
         self.sun.attributes.update(azimuth=120, elevation=-3)
-        self.assertEqual(self.evaluate(), (50, RULE_COLD))
+        self.assertEqual(self.evaluate(), (0, RULE_COLD))
 
     def test_upcoming_closing_uses_sunset_today_only(self):
         self.evaluate()

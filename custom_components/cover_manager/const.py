@@ -24,7 +24,9 @@ CONF_MIN_ELEVATION = "min_elevation"
 CONF_WINDOW_SENSORS = "window_sensors"
 # Bêta : journées froides. Seuil vide = mode froid désactivé.
 CONF_COLD_THRESHOLD = "cold_threshold"
-CONF_COLD_POSITION = "cold_position"
+# Plage d'ouverture garantie d'une journée froide : jamais dans le noir.
+CONF_COLD_OPEN_START = "cold_open_start"
+CONF_COLD_OPEN_END = "cold_open_end"
 
 # Configuration commune : chaque groupe hérite, section par section, des
 # réglages centraux ou garde les siens. Le nom, les volets, l'orientation de la
@@ -42,7 +44,7 @@ INHERITABLE_SECTIONS = {
     ),
     CONF_INHERIT_HEAT: (
         CONF_WEATHER, CONF_HEAT_THRESHOLD, CONF_HEAT_POSITION, CONF_MIN_ELEVATION,
-        CONF_COLD_THRESHOLD, CONF_COLD_POSITION,
+        CONF_COLD_THRESHOLD, CONF_COLD_OPEN_START, CONF_COLD_OPEN_END,
     ),
 }
 INHERITABLE_KEYS = frozenset(k for keys in INHERITABLE_SECTIONS.values() for k in keys)
@@ -63,7 +65,8 @@ DEFAULTS = {
     CONF_AZIMUTH_MIN: 90,
     CONF_AZIMUTH_MAX: 270,
     CONF_MIN_ELEVATION: 15,
-    CONF_COLD_POSITION: 50,
+    CONF_COLD_OPEN_START: "11:00:00",
+    CONF_COLD_OPEN_END: "15:00:00",
 }
 
 # L'hystérésis évite les allers-retours autour du seuil de température.
@@ -90,6 +93,7 @@ RULE_DAY = "day"
 RULE_HEAT = "heat"
 RULE_COLD = "cold"
 RULE_COLD_SUN = "cold_sun"
+RULE_COLD_OPEN = "cold_open"
 
 # Panneau de gestion dans l'interface Home Assistant.
 CONF_SHOW_IN_SIDEBAR = "show_in_sidebar"

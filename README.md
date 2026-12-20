@@ -101,14 +101,15 @@ show_covers: true
 
 ### Journées froides (bêta)
 
-Renseignez un **seuil de journée froide** (section **Météo et soleil**, entité météo requise). Quand la température maximale prévue aujourd'hui est sous ce seuil (hystérésis de 2 °C) :
+Renseignez un **seuil de journée froide** (section **Météo et soleil**, bloc **Journée froide**, entité météo requise). Quand la température maximale prévue aujourd'hui est sous ce seuil (hystérésis de 2 °C) :
 
 - les volets se ferment **au coucher du soleil** si l'heure de fermeture prévue est plus tardive : la nuit, le vitrage ne fait que perdre de la chaleur. L'ouverture du matin n'est jamais retardée ;
-- de jour, **soleil sur la façade et ciel dégagé** (`sunny` ou `partlycloudy`, soleil à plus de 5° au-dessus de l'horizon) : ouverture complète pour profiter des apports solaires et de la lumière (règle `cold_sun`) ;
-- sinon (façade à l'ombre, ciel couvert) : **position par temps froid** (20 à 80 %, 50 % par défaut), jamais fermée en journée (règle `cold`) ;
+- de jour, **soleil sur la façade et ciel dégagé** (`sunny` ou `partlycloudy`, soleil à plus de 5° au-dessus de l'horizon) : ouverture complète pour profiter des apports solaires (règle `cold_sun`) ;
+- pendant la **plage d'ouverture garantie** (11h–15h par défaut) : ouverture complète, même par temps sombre, pour ne pas rester dans le noir (règle `cold_open`) ;
+- sinon (façade à l'ombre, ciel couvert) : **volets fermés** (règle `cold`) ;
 - un changement d'ensoleillement doit durer 15 minutes pour être pris en compte.
 
-La protection chaleur reste prioritaire. Laissez le seuil vide pour désactiver ce mode.
+Priorités : pause, plage horaire et nuit, puis **journée chaude** (toujours prioritaire sur le mode froid), puis journée froide. Une fenêtre ouverte bloque toujours une fermeture. Laissez le seuil vide pour désactiver ce mode.
 
 ### Configuration commune
 
@@ -118,7 +119,7 @@ Lorsque plusieurs groupes partagent les mêmes réglages, l'onglet **Configurati
 | --- | --- |
 | Horaires | Heures d'ouverture et de fermeture, horaires du week-end |
 | Jour et nuit | Méthode (horaires seuls, soleil ou capteur) et tous ses réglages |
-| Météo et soleil | Prévisions météo, seuil de journée chaude, position en cas de chaleur, élévation solaire minimale, seuil de journée froide, position par temps froid |
+| Météo et soleil | Prévisions météo, seuil de journée chaude, position en cas de chaleur, élévation solaire minimale, seuil de journée froide, plage d'ouverture garantie |
 
 Dans chaque groupe, ces sections portent un sélecteur **Commune / Propre au groupe** :
 

@@ -13,7 +13,8 @@ const RULES = {
   night: { label: "Nuit", icon: "mdi:weather-night", tone: "indigo" },
   day: { label: "Jour", icon: "mdi:white-balance-sunny", tone: "green" },
   heat: { label: "Chaleur", icon: "mdi:thermometer-high", tone: "red" },
-  cold: { label: "Froid", icon: "mdi:snowflake", tone: "blue" },
+  cold: { label: "Froid, fermé", icon: "mdi:snowflake", tone: "blue" },
+  cold_open: { label: "Froid, plage ouverte", icon: "mdi:clock-check-outline", tone: "green" },
   cold_sun: { label: "Froid ensoleillé", icon: "mdi:weather-sunny-alert", tone: "amber" },
 };
 
@@ -91,10 +92,10 @@ const SECTIONS = [
       },
       {
         title: "Journée froide (bêta)", icon: "mdi:snowflake", tone: "blue",
-        keys: ["cold_threshold", "cold_position"],
-        description: "Si le maximum prévu est sous le seuil, les volets se ferment au coucher du soleil, s'ouvrent en grand quand le soleil "
-          + "est sur la façade par ciel dégagé, et restent à la position froid sinon (jamais fermés en journée). "
-          + "Laissez le seuil vide pour désactiver ce mode.",
+        keys: ["cold_threshold", "cold_open_start", "cold_open_end"],
+        description: "Si le maximum prévu est sous le seuil, les volets s'ouvrent en grand quand le soleil est sur la façade par ciel dégagé "
+          + "et pendant la plage d'ouverture garantie (même par temps sombre) ; sinon ils restent fermés. "
+          + "Ils se ferment au coucher du soleil. La journée chaude reste prioritaire. Laissez le seuil vide pour désactiver ce mode.",
       },
     ],
     fields: [
@@ -103,7 +104,8 @@ const SECTIONS = [
       { key: "heat_position", label: "Position en cas de chaleur", type: "number", min: 0, max: 100, step: 5, unit: "% ouvert" },
       { key: "min_elevation", label: "Élévation solaire minimale", type: "number", min: 0, max: 90, step: 1, unit: "°" },
       { key: "cold_threshold", label: "Seuil de journée froide", type: "number", min: -20, max: 15, step: 0.5, unit: "°C max prévu, vide = désactivé" },
-      { key: "cold_position", label: "Position par temps froid à l'ombre", type: "number", min: 20, max: 80, step: 5, unit: "% ouvert" },
+      { key: "cold_open_start", label: "Ouverture garantie : début", type: "time" },
+      { key: "cold_open_end", label: "Ouverture garantie : fin", type: "time" },
     ],
   },
   {
@@ -1079,10 +1081,12 @@ class CoverManagerPanel extends HTMLElement {
         "mdi:snowflake", active ? (f.facade_ensoleillee ? "amber" : "blue") : "grey", "Journée froide (bêta)",
         !active ? "Pas de journée froide"
           : !measured ? "Active (évaluée de jour)"
-          : f.facade_ensoleillee ? "Soleil sur la façade : ouvert" : `À l'ombre : ${f.position} %`,
+          : f.facade_ensoleillee ? "Soleil sur la façade : ouvert"
+          : f.dans_plage_ouverte ? "Plage d'ouverture garantie : ouvert" : "Pas de soleil : fermé",
         [
           `Max prévu ${f.max_prevu} °C (seuil ${f.seuil} °C)`,
           active ? "Fermeture avancée au coucher du soleil" : "",
+          f.plage_ouverte ? `Ouverture garantie ${f.plage_ouverte}${f.dans_plage_ouverte ? " (en cours)" : ""}` : "",
           measured ? `Météo : ${f.meteo ?? "inconnue"} (ciel dégagé : ${yes(f.ciel_degage)})` : "",
           measured && f.azimut != null ? `Soleil : azimut ${f.azimut}° (façade ${f.azimut_min}–${f.azimut_max}°), élévation ${f.elevation}° (min ${f.elevation_min}°)` : "",
           f.changement_prevu ? `Changement à ${this._time(f.changement_prevu)} si l'ensoleillement se maintient` : "",

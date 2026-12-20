@@ -32,7 +32,8 @@
           "heat_position": "Chaleur : position quand le soleil est sur la façade (% ouvert)",
           "min_elevation": "Chaleur : élévation solaire minimale",
           "cold_threshold": "Froid (bêta) : seuil de journée froide (°C max prévu, vide = désactivé)",
-          "cold_position": "Froid (bêta) : position à l'ombre (% ouvert)",
+          "cold_open_start": "Froid (bêta) : début de l'ouverture garantie",
+          "cold_open_end": "Froid (bêta) : fin de l'ouverture garantie",
           "azimuth_min": "Azimut solaire min de la façade",
           "azimuth_max": "Azimut solaire max de la façade",
           "window_sensors": "Capteurs d'ouverture (bloquent la fermeture)",
@@ -44,7 +45,7 @@
           "lux_sensor": "Méthode jour/nuit par la luminosité. Si un capteur est choisi, le suivi du lever et du coucher du soleil est ignoré.",
           "sun_mode": "Méthode jour/nuit par le soleil, utilisée seulement si aucun capteur de luminosité n'est choisi. Sans les deux, seuls les horaires comptent.",
           "inherit_schedule": "Les réglages communs se modifient dans le panneau « Gestion des volets ». Une section héritée remplace les réglages du groupe correspondants ; l'azimut et les capteurs d'ouverture restent propres au groupe.",
-          "cold_threshold": "Bêta. Si le max prévu est sous ce seuil : fermeture au coucher du soleil, ouverture complète quand le soleil est sur la façade par ciel dégagé, position partielle sinon. Utilise l'entité météo et l'orientation de la façade."
+          "cold_threshold": "Bêta. Si le max prévu est sous ce seuil : fermeture au coucher du soleil ; de jour, ouverture complète quand le soleil est sur la façade par ciel dégagé et pendant la plage d'ouverture garantie, volets fermés sinon. La journée chaude reste prioritaire."
         }
       }
     }

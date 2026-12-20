@@ -59,9 +59,10 @@ def _options_fields(o: dict) -> dict:
         vol.Optional(CONF_HEAT_THRESHOLD, default=d(CONF_HEAT_THRESHOLD)): _num(10, 45, 0.5, "°C"),
         vol.Optional(CONF_HEAT_POSITION, default=d(CONF_HEAT_POSITION)): _num(0, 100, 5, "%"),
         vol.Optional(CONF_MIN_ELEVATION, default=d(CONF_MIN_ELEVATION)): _num(0, 90, 1, "°"),
-        # Bêta : journées froides. Position bornée pour ne jamais rester dans le noir.
+        # Bêta : journées froides, avec une plage d'ouverture garantie.
         vol.Optional(CONF_COLD_THRESHOLD, description=_suggest(o, CONF_COLD_THRESHOLD)): _num(-20, 15, 0.5, "°C"),
-        vol.Optional(CONF_COLD_POSITION, default=d(CONF_COLD_POSITION)): _num(20, 80, 5, "%"),
+        vol.Optional(CONF_COLD_OPEN_START, default=d(CONF_COLD_OPEN_START)): TimeSelector(),
+        vol.Optional(CONF_COLD_OPEN_END, default=d(CONF_COLD_OPEN_END)): TimeSelector(),
         vol.Optional(CONF_AZIMUTH_MIN, default=d(CONF_AZIMUTH_MIN)): _num(0, 360, 1, "°"),
         vol.Optional(CONF_AZIMUTH_MAX, default=d(CONF_AZIMUTH_MAX)): _num(0, 360, 1, "°"),
         vol.Optional(CONF_WINDOW_SENSORS, description=_suggest(o, CONF_WINDOW_SENSORS)): EntitySelector(
