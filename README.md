@@ -11,12 +11,14 @@ Simple Cover Manager est une intégration personnalisée [Home Assistant](https:
 - Délai configurable pour éviter les changements dus à une variation lumineuse passagère.
 - Fermeture partielle anticipée les jours chauds : la température maximale prévue par une entité `weather` déclenche la protection dès l'arrivée du soleil sur la façade, sans attendre que la chaleur s'installe.
 - Hystérésis sur la prévision pour éviter les allers-retours quand elle est révisée autour du seuil.
+- **Bêta** — gestion des journées froides : fermeture au coucher du soleil, ouverture en grand quand le soleil est sur la façade, plage d'ouverture garantie pour ne pas rester dans le noir, volets fermés le reste du temps.
+- Interrupteur d'activation pour la gestion des journées chaudes et pour celle des journées froides.
 - Blocage de toute fermeture tant qu'une porte ou une fenêtre configurée est ouverte.
 - Interrupteur pour mettre temporairement l'automatisme en pause.
 - Capteur indiquant la règle active, la position cible et la raison de la décision.
 - Panneau de gestion dans l'interface, avec un raccourci facultatif dans le menu latéral.
 - Carte de tableau de bord illustrée : règle active, position, plage horaire du jour et prochains changements de chaque groupe.
-- Configuration commune : horaires, méthode jour/nuit et protection chaleur réglés une fois, puis hérités ou personnalisés section par section dans chaque groupe.
+- Configuration commune : horaires, méthode jour/nuit, météo et soleil réglés une fois, puis hérités ou personnalisés section par section dans chaque groupe.
 
 ## Installation
 
@@ -50,11 +52,11 @@ Simple Cover Manager est une intégration personnalisée [Home Assistant](https:
 Simple Cover Manager ajoute une page **Gestion des volets** (`/cover-manager`), réservée aux administrateurs. Elle permet de :
 
 - voir pour chaque groupe la règle active, la position cible, la raison de la décision et depuis quand elle s'applique, ainsi que les ouvertures qui bloquent une fermeture ;
-- comprendre la décision grâce à trois indicateurs : la **plage horaire du jour** (heures effectives, ajustées au lever et au coucher du soleil le cas échéant), l'état **jour / nuit** (luminosité mesurée comparée aux seuils et changement en cours de confirmation, avec son heure prévue) et la **protection chaleur** (maximum prévu comparé au seuil, position du soleil par rapport à la façade) ;
+- comprendre la décision grâce à trois indicateurs : la **plage horaire du jour** (heures effectives, ajustées au lever et au coucher du soleil le cas échéant), l'état **jour / nuit** (luminosité mesurée comparée aux seuils et changement en cours de confirmation, avec son heure prévue) la **protection chaleur** (maximum prévu comparé au seuil, position du soleil par rapport à la façade) et, si le mode est activé, la **journée froide** (maximum prévu, ciel dégagé ou non, soleil sur la façade, plage d'ouverture garantie, changement d'ensoleillement en cours de confirmation) ;
 - voir pour chaque volet sa position et sa situation par rapport à la cible : à la cible, ordre envoyé, en mouvement, déplacé à la main, fermeture bloquée, indisponible, position non gérée… Survolez l'étiquette pour une explication ;
 - mettre l'automatisme en pause ou le réactiver ;
 - **Réappliquer** : oublier les cibles mémorisées et renvoyer la cible courante, y compris aux volets déplacés à la main ;
-- modifier toutes les options d'un groupe, et son nom, sans passer par le formulaire natif ;
+- modifier toutes les options d'un groupe, et son nom, sans passer par le formulaire natif. La section **Météo et soleil** regroupe l'entité météo, puis deux blocs **Journée chaude** et **Journée froide (bêta)**, chacun avec son interrupteur d'activation dans son en-tête ; un bloc désactivé garde ses réglages, grisés ;
 - ajouter ou retirer des volets d'un groupe : la section **Volets du groupe** liste les volets pilotés, avec un bouton pour retirer chacun et un sélecteur pour en ajouter. Un volet déjà piloté par un autre groupe est signalé ;
 - créer un groupe avec **Nouveau groupe** : nom, volets et options dans un seul formulaire, pré-rempli avec les valeurs par défaut ;
 - supprimer un groupe avec **Supprimer le groupe**, après confirmation. Son interrupteur et son capteur sont supprimés avec lui. Supprimer le dernier groupe retire aussi cette page ;
@@ -74,7 +76,7 @@ Pour chaque groupe, la carte affiche :
 - l'ouverture moyenne réelle des volets, et un repère pour la cible lorsqu'elle diffère ;
 - la plage d'ouverture du jour sur 24 heures, avec l'heure actuelle ; une icône signale une heure ajustée au lever ou au coucher du soleil ;
 - les **prochains changements** : prochaine ouverture et prochaine fermeture, aujourd'hui ou demain (horaires du week-end compris). Avec un capteur de luminosité, ces heures sont des bornes (*au plus tôt*, *au plus tard*) : un matin sombre retarde l'ouverture, un soir couvert avance la fermeture. Le jour même, l'ouverture annoncée tient compte de la confirmation lumineuse (déjà acquise, en cours ou à commencer) ;
-- un passage jour/nuit en cours de confirmation, une journée chaude prévue et les ouvertures qui bloquent une fermeture ;
+- un passage jour/nuit en cours de confirmation, une journée chaude ou froide prévue et les ouvertures qui bloquent une fermeture ;
 - un bouton pour mettre l'automatisme en pause ou le réactiver. Cliquer sur un groupe ouvre le détail du capteur **Règle active**.
 
 Le bandeau résume l'état des groupes et le prochain changement, tous groupes confondus. Son illustration suit le soleil (jour ou nuit) et le thème clair ou sombre ; le volet dessiné descend selon l'ouverture moyenne demandée.
@@ -99,17 +101,16 @@ entities:
 show_covers: true
 ```
 
-### Journées froides (bêta)
+### Journées chaudes et froides
 
-Activez l'interrupteur du bloc **Journée froide** (section **Météo et soleil**, entité météo requise) et réglez le **seuil de journée froide** (6 °C par défaut). Quand la température maximale prévue aujourd'hui est sous ce seuil (hystérésis de 2 °C) :
+La section **Météo et soleil** contient l'entité **Prévisions météo**, commune aux deux modes, puis deux blocs, chacun avec un interrupteur d'activation dans son en-tête :
 
-- les volets se ferment **au coucher du soleil** si l'heure de fermeture prévue est plus tardive : la nuit, le vitrage ne fait que perdre de la chaleur. L'ouverture du matin n'est jamais retardée ;
-- de jour, **soleil sur la façade et ciel dégagé** (`sunny` ou `partlycloudy`, soleil à plus de 5° au-dessus de l'horizon) : ouverture complète pour profiter des apports solaires (règle `cold_sun`) ;
-- pendant la **plage d'ouverture garantie** (11h–15h par défaut) : ouverture complète, même par temps sombre, pour ne pas rester dans le noir (règle `cold_open`) ;
-- sinon (façade à l'ombre, ciel couvert) : **volets fermés** (règle `cold`) ;
-- un changement d'ensoleillement doit durer 15 minutes pour être pris en compte.
+| Bloc | Par défaut | Réglages |
+| --- | --- | --- |
+| **Journée chaude** | Activé | Seuil (`28 °C` max prévu), position en cas de chaleur (`30 %`), élévation solaire minimale (`15°`) |
+| **Journée froide (bêta)** | Désactivé | Seuil (`6 °C` max prévu), début et fin de la plage d'ouverture garantie (`11:00`–`15:00`) |
 
-Priorités : pause, plage horaire et nuit, puis **journée chaude** (toujours prioritaire sur le mode froid), puis journée froide. Une fenêtre ouverte bloque toujours une fermeture. La protection chaleur a elle aussi son interrupteur, activé par défaut.
+Les deux modes ont besoin d'une entité météo et utilisent l'**orientation de la façade** du groupe. Leur fonctionnement est détaillé dans [Règle chaleur et prévisions météo](#règle-chaleur-et-prévisions-météo) et [Règle journée froide (bêta)](#règle-journée-froide-bêta).
 
 ### Configuration commune
 
@@ -158,11 +159,15 @@ Quelle que soit la méthode, les volets restent fermés en dehors de la plage ho
 | Délai de confirmation | Durée pendant laquelle la condition doit rester vraie |
 | Suivre le lever et le coucher du soleil | Sans capteur de luminosité, ouvre au lever et ferme au coucher du soleil (désactivé par défaut) |
 | Décalage après le lever / le coucher | Minutes ajoutées à l'heure du lever ou du coucher, de `-240` à `240` ; une valeur négative avance l'action (`0` par défaut) |
-| Prévisions météo | Entité `weather` fournissant des prévisions quotidiennes ; sans elle, la règle chaleur est désactivée |
+| Prévisions météo | Entité `weather` fournissant des prévisions quotidiennes ; sans elle, les règles chaleur et froid sont désactivées |
+| Activer la gestion des journées chaudes | Interrupteur du bloc **Journée chaude** (activé par défaut) |
 | Seuil de journée chaude | Température maximale prévue à partir de laquelle la journée est considérée chaude (`28 °C` par défaut) |
 | Position en cas de chaleur | Pourcentage d'ouverture demandé, par exemple `30 %` |
 | Azimut solaire min / max | Plage d'azimut correspondant à la façade |
 | Élévation solaire minimale | Hauteur minimale du soleil pour prendre en compte la chaleur |
+| Activer la gestion des journées froides | Interrupteur du bloc **Journée froide** (bêta, désactivé par défaut) |
+| Seuil de journée froide | Température maximale prévue sous laquelle la journée est considérée froide (`6 °C` par défaut) |
+| Ouverture garantie : début / fin | Plage pendant laquelle les volets restent ouverts une journée froide, même par temps sombre (`11:00` à `15:00` par défaut) |
 | Capteurs d'ouverture | Fenêtres ou portes qui bloquent toute fermeture |
 
 ## Règles de fonctionnement
@@ -172,8 +177,14 @@ L'intégration évalue les règles toutes les minutes et lors de tout changement
 - **Attente au démarrage** (`waiting`) : dans la plage horaire, avec un capteur de luminosité configuré, aucun ordre avant confirmation du jour ou de la nuit.
 - **Nuit** : hors de la plage horaire ou après confirmation de la nuit, la cible est `0 %` jusqu'à confirmation du jour.
 - **Jour** : dans la plage horaire et lorsque les conditions lumineuses sont remplies, la cible est `100 %`.
-- **Chaleur** : si la température maximale prévue aujourd'hui atteint le seuil et que le soleil éclaire suffisamment la façade, la cible est la position de chaleur configurée.
+- **Chaleur** (`heat`) : si la température maximale prévue aujourd'hui atteint le seuil et que le soleil éclaire suffisamment la façade, la cible est la position de chaleur configurée.
+- **Journée froide** (bêta), si la température maximale prévue est sous le seuil froid :
+  - **Froid ensoleillé** (`cold_sun`) : soleil sur la façade par ciel dégagé, cible `100 %` ;
+  - **Froid, plage ouverte** (`cold_open`) : dans la plage d'ouverture garantie, cible `100 %` ;
+  - **Froid, fermé** (`cold`) : le reste de la journée, cible `0 %`.
 - **Pause** : aucun ordre n'est envoyé tant que l'interrupteur est désactivé.
+
+Ordre de priorité : pause, puis plage horaire et nuit, puis **journée chaude**, puis **journée froide**, puis jour normal. La journée chaude l'emporte toujours sur la journée froide, même si les deux seuils se chevauchent. Les capteurs d'ouverture bloquent toute fermeture, quelle que soit la règle.
 
 La position cible n'est envoyée que lorsqu'elle change par rapport à la dernière cible enregistrée pour chaque volet et que le volet n'est pas déjà à cette position. Cela évite de rouvrir systématiquement un volet déplacé manuellement tant qu'une nouvelle règle ne doit pas être appliquée. Si le volet ne fournit pas sa position, son état `open` est considéré comme ouvert à 100 % et son état `closed` comme fermé à 0 % ; une position partielle ne peut pas être vérifiée.
 
@@ -184,7 +195,7 @@ La position cible n'est envoyée que lorsqu'elle change par rapport à la derni�
 ```mermaid
 flowchart TD
     A{"Automatisme actif ?"} -- Non --> P["Pause : aucune cible, aucun ordre"]
-    A -- Oui --> B{"Dans la plage horaire ?<br>(resserrée au lever/coucher du soleil si l'option est active sans capteur)"}
+    A -- Oui --> B{"Dans la plage horaire ?<br>(resserrée au lever/coucher du soleil si l'option est active sans capteur ;<br>fermeture au coucher du soleil une journée froide)"}
     B -- Non --> N["Nuit : cible 0 %"]
     B -- Oui --> C{"État actuel ?"}
     C -- "Non initialisé" --> S{"Capteur de luminosité configuré ?"}
@@ -192,21 +203,25 @@ flowchart TD
     S -- Oui --> T{"Mesure utilisable et seuil confirmé pendant le délai ?"}
     T -- Non --> W["Attente : aucune cible, aucun ordre"]
     T -- "Seuil d'ouverture dépassé" --> H
-    T -- "Sous le seuil de fermeture" --> N
+    T -- "Sous le seuil de fermeture" --> G
     C -- Nuit --> D{"Capteur de luminosité configuré ?"}
-    D -- Non --> H{"Journée chaude prévue et sun.sun présent ?"}
+    D -- Non --> H{"Journée chaude activée et prévue,<br>et sun.sun présent ?"}
     D -- Oui --> V{"Mesure lumineuse utilisable ?"}
-    V -- Non --> N
+    V -- Non --> G
     V -- Oui --> E{"Luminosité > seuil d'ouverture pendant le délai ?"}
-    E -- Non --> N
+    E -- Non --> G
     E -- Oui --> H
     C -- Jour --> F{"Luminosité < seuil de fermeture pendant le délai ?"}
-    F -- Oui --> N
+    F -- Oui --> G
     F -- Non --> H
-    H -- Non --> J["Jour : cible 100 %"]
+    G{"Journée froide et dans la<br>plage d'ouverture garantie ?"} -- Non --> N
+    G -- Oui --> H
     H -- Oui --> I{"Soleil sur la façade ?"}
     I -- Oui --> K["Chaleur : cible configurée"]
-    I -- Non --> J
+    I -- Non --> R
+    H -- Non --> R{"Journée froide activée et prévue ?"}
+    R -- Non --> J["Jour : cible 100 %"]
+    R -- Oui --> X["Règle journée froide<br>(schéma ci-dessous)"]
 ```
 
 Le samedi et le dimanche, les horaires de week-end remplacent individuellement les horaires habituels lorsqu'ils sont renseignés. L'heure d'ouverture est incluse dans la plage, l'heure de fermeture en est exclue. La plage doit commencer et finir le même jour.
@@ -237,9 +252,74 @@ Attendre que la température extérieure mesurée atteigne un seuil revient souv
 - Une journée reste considérée chaude jusqu'à ce que la prévision descende sous le seuil moins `2 °C` : une légère révision à la baisse ne rouvre pas les volets.
 - Les prévisions sont relues au plus toutes les 30 minutes ; en cas d'échec, la dernière valeur du jour est conservée. La prévision de la veille n'est jamais réutilisée.
 - Seule l'entrée de prévision datée d'aujourd'hui est utilisée. Si le fournisseur n'en propose pas, la règle chaleur ne s'applique pas et un avertissement est journalisé.
-- Sans entité météo configurée, la règle chaleur est désactivée.
+- Sans entité météo configurée, ou si l'interrupteur **Journée chaude** est désactivé, la règle chaleur ne s'applique pas.
 
 > **Mise à jour depuis une version utilisant un capteur de température :** le capteur de température extérieure n'est plus utilisé. Sélectionnez une entité **Prévisions météo** et vérifiez le **seuil de journée chaude**, qui porte désormais sur la température maximale prévue et non plus sur la température mesurée.
+
+#### Règle journée froide (bêta)
+
+Par temps froid, l'essentiel de la chaleur se perd **la nuit** à travers les vitrages, alors que le soleil apporte de la chaleur gratuite le jour. La règle journée froide ferme donc les volets dès le coucher du soleil, les ouvre en grand quand le soleil est sur la façade, et garantit une plage d'ouverture pour ne pas rester dans le noir.
+
+Elle s'active quand l'interrupteur **Journée froide** est activé et que la **température maximale prévue aujourd'hui** (la même prévision que la règle chaleur) est inférieure ou égale au **seuil de journée froide**.
+
+```mermaid
+flowchart TD
+    A{"Soleil sur la façade et ciel dégagé ?<br>(azimut dans la plage de la façade, élévation ≥ 5°,<br>météo sunny ou partlycloudy, confirmé pendant 15 min)"} -- Oui --> S["Froid ensoleillé (cold_sun) : cible 100 %"]
+    A -- Non --> B{"Dans la plage d'ouverture garantie ?<br>(11:00–15:00 par défaut)"}
+    B -- Oui --> O["Froid, plage ouverte (cold_open) : cible 100 %"]
+    B -- Non --> C["Froid, fermé (cold) : cible 0 %"]
+```
+
+- **Soir** : la fermeture est avancée au **coucher du soleil** si l'heure de fermeture prévue est plus tardive, quelle que soit la méthode jour/nuit. Avec le suivi du soleil, le décalage au coucher s'applique. Un capteur de luminosité peut toujours fermer plus tôt un soir sombre. L'heure d'ouverture du matin n'est jamais retardée.
+- **Soleil sur la façade** : l'azimut du soleil est dans la plage de la façade et son élévation atteint `5°`. Ce minimum est volontairement plus bas que l'élévation minimale de la protection chaleur : le soleil d'hiver est bas, et il entre loin dans les pièces. Le ciel est jugé dégagé quand l'entité météo est à l'état `sunny` ou `partlycloudy`.
+- **Changement d'ensoleillement** : un passage du soleil à l'ombre, ou l'inverse, doit se maintenir **15 minutes** pour être appliqué. Un nuage passager ne fait pas bouger les volets. Le premier passage de la journée s'applique immédiatement.
+- **Plage d'ouverture garantie** : les volets restent ouverts même si le capteur de luminosité indique la nuit (orage, ciel très sombre), tant que l'on est dans la plage horaire. Hors journée froide, elle n'a aucun effet.
+- **Sinon** : les volets sont fermés, y compris le matin entre l'heure d'ouverture et le début de la plage garantie si le soleil n'est pas sur la façade.
+- **Hystérésis** : une journée reste froide jusqu'à ce que la prévision dépasse le seuil plus `2 °C`.
+- **Priorité** : la journée chaude passe avant la journée froide. Les capteurs d'ouverture bloquent toujours les fermetures.
+
+> **Orientation de la façade :** la plage d'azimut sert aux deux modes. Pour bien capter le soleil d'hiver, une plage d'environ ±80° autour de la direction de la façade convient : est `10`–`170°`, sud `100`–`260°`, ouest `190`–`350°`, nord `280`–`80°`. En été, la protection chaleur se déclenchera alors aussi quand le soleil arrive de biais.
+
+**Exemple : 21 décembre, grand soleil, maximum prévu 2 °C**, vers 48° de latitude nord (lever 08:54, coucher 17:12). Ouverture à 08:30, plage garantie 11:00–15:00, plages d'azimut ci-dessus. Le soleil, bas sur l'horizon, passe du sud-est (135° à 09:30) au sud-ouest (223° à 16:00).
+
+```mermaid
+gantt
+    title Journée froide ensoleillée : position des volets par façade
+    dateFormat HH:mm
+    axisFormat %H:%M
+    section Nord
+    Fermé            :done, 08:30, 11:00
+    Ouvert (garantie):active, 11:00, 15:00
+    Fermé            :done, 15:00, 17:12
+    section Est
+    Fermé            :done, 08:30, 09:40
+    Ouvert (soleil)  :crit, 09:40, 11:00
+    Ouvert (garantie):active, 11:00, 15:00
+    Fermé            :done, 15:00, 17:12
+    section Sud
+    Fermé            :done, 08:30, 09:40
+    Ouvert (soleil)  :crit, 09:40, 16:30
+    Fermé            :done, 16:30, 17:12
+    section Ouest
+    Fermé            :done, 08:30, 11:00
+    Ouvert (garantie):active, 11:00, 13:30
+    Ouvert (soleil)  :crit, 13:30, 16:30
+    Fermé            :done, 16:30, 17:12
+```
+
+Après 17:12, coucher du soleil, tous les volets sont fermés. Par **temps gris toute la journée**, les quatre façades sont fermées le matin, ouvertes de 11:00 à 15:00, puis fermées jusqu'au lendemain.
+
+| Situation (journée froide, seuil 6 °C) | Décision |
+| --- | --- |
+| Maximum prévu 3 °C, ciel couvert, 09:30 | **Froid, fermé**, cible `0 %`. |
+| Même journée à 11:00 | **Froid, plage ouverte**, cible `100 %`. |
+| Ciel dégagé, soleil à 12° au-dessus de l'horizon dans l'axe de la façade, 10:00 | **Froid ensoleillé**, cible `100 %` : 12° suffit, même sous l'élévation minimale de la chaleur. |
+| Le ciel se couvre à 15:30 pendant 10 minutes, puis se dégage | Aucun changement : il faut 15 minutes. |
+| Orage à 12:00, la luminosité passe sous le seuil de fermeture | Les volets restent **ouverts** : plage d'ouverture garantie. |
+| Heure de fermeture 22:00, capteur de luminosité à 40 lx à 17:00, coucher du soleil à 17:12 | Fermeture à **17:12**, sans attendre que la luminosité passe sous le seuil de fermeture. |
+| La prévision passe de 5 °C à 7 °C dans la journée | La journée reste froide ; elle cesse de l'être au-dessus de 8 °C. |
+| Maximum prévu 10 °C | Pas de journée froide : fonctionnement normal. |
+| Interrupteur **Journée froide** désactivé | Fonctionnement normal, quelle que soit la prévision. |
 
 #### 2. Application de la cible à chaque volet
 
@@ -301,6 +381,8 @@ Pour chaque configuration, Simple Cover Manager crée :
 - un interrupteur nommé **Automatisme actif** ;
 - un capteur nommé **Règle active**.
 
+L'état du capteur est la règle active : `paused`, `waiting`, `night`, `day`, `heat`, `cold`, `cold_sun` ou `cold_open`.
+
 Le capteur expose les attributs suivants :
 
 - `position_cible` : position demandée, de `0` à `100`, ou `null` en pause ou en attente au démarrage ;
@@ -308,7 +390,7 @@ Le capteur expose les attributs suivants :
 - `fermeture_bloquee_par` : liste des capteurs d'ouverture actuellement ouverts, susceptibles de bloquer une fermeture ;
 - `temperature_max_prevue` : température maximale prévue aujourd'hui, ou `null` sans entité météo ou sans prévision disponible ;
 - `regle_depuis` : date et heure du dernier changement de règle ou de cible ;
-- `details` : facteurs de la décision (`plage_horaire`, `jour`, `luminosite`, `confirmation`, `chaleur`, `prochains`), vide en pause ;
+- `details` : facteurs de la décision (`plage_horaire`, `jour`, `luminosite`, `confirmation`, `chaleur`, `froid`, `prochains`), vide en pause. `froid` vaut `null` quand le mode froid est désactivé ;
 - `prochains_changements` : prochaine ouverture et prochaine fermeture prévues par la plage horaire, chacune avec son `type` (`ouverture` ou `fermeture`), son `heure`, sa `cible`, `soleil` (heure ajustée au lever ou au coucher) et `selon_luminosite` (heure indicative, la luminosité décide) ; vide en pause ;
 - `volets` : pour chaque volet, sa position, la dernière cible mémorisée (`cible_memorisee`) et son `statut` (`a_la_cible`, `ordre_envoye`, `en_mouvement`, `deplace_manuellement`, `fermeture_bloquee`, `indisponible`, `sans_ordre`, `position_non_geree`, `non_verifiable`, `en_attente`).
 
@@ -319,6 +401,7 @@ Les attributs `regle_depuis`, `details`, `volets` et `prochains_changements` ser
 - Ouvrez la page **Gestion des volets** : les indicateurs et l'étiquette de chaque volet expliquent la dernière décision.
 - Vérifiez que le capteur de luminosité utilise des états numériques et que l'entité météo fournit des prévisions quotidiennes (attribut `temperature_max_prevue` du capteur **Règle active**).
 - Si les volets ne bougent pas après un redémarrage, vérifiez que le capteur de luminosité configuré est disponible, puis attendez le délai de confirmation avec une luminosité supérieure au seuil d'ouverture ou inférieure au seuil de fermeture. Entre les seuils, ils conservent leur position. Le capteur **Règle active** indique `waiting` et la raison de l'attente.
+- Si la journée froide ne s'active pas : vérifiez que l'interrupteur **Journée froide** est activé, qu'une entité météo est choisie et que `temperature_max_prevue` est inférieure ou égale au seuil. La tuile **Journée froide** du panneau indique la météo lue, la position du soleil et la plage garantie.
 - Vérifiez que les entités `cover` prennent en charge l'ouverture/fermeture ou la position.
 - Si une fermeture est bloquée, contrôlez les entités sélectionnées dans **Capteurs d'ouverture**.
 - Les journaux `info` indiquent les changements de règle, les demandes envoyées aux volets et l'activation ou la pause de l'automatisme. Les avertissements signalent notamment les capteurs configurés inutilisables et les positions non prises en charge. Une demande enregistrée ne garantit pas que le volet a terminé son déplacement.
@@ -333,4 +416,4 @@ logger:
 
 ## Compatibilité
 
-Cette intégration utilise uniquement les services et entités standards de Home Assistant. La règle chaleur nécessite l'entité `sun.sun` pour le calcul de l'exposition solaire et une entité `weather` fournissant des prévisions quotidiennes. Le suivi du lever et du coucher du soleil utilise la latitude et la longitude configurées dans Home Assistant.
+Cette intégration utilise uniquement les services et entités standards de Home Assistant. Les règles chaleur et froid nécessitent l'entité `sun.sun` pour le calcul de l'exposition solaire et une entité `weather` fournissant des prévisions quotidiennes ; la règle froid lit aussi l'état de cette entité (`sunny`, `partlycloudy`…) pour savoir si le ciel est dégagé. Le suivi du lever et du coucher du soleil utilise la latitude et la longitude configurées dans Home Assistant.
