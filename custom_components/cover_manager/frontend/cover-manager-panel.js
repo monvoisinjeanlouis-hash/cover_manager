@@ -13,6 +13,8 @@ const RULES = {
   night: { label: "Nuit", icon: "mdi:weather-night", tone: "indigo" },
   day: { label: "Jour", icon: "mdi:white-balance-sunny", tone: "green" },
   heat: { label: "Chaleur", icon: "mdi:thermometer-high", tone: "red" },
+  cold: { label: "Froid", icon: "mdi:snowflake", tone: "blue" },
+  cold_sun: { label: "Froid ensoleillé", icon: "mdi:weather-sunny-alert", tone: "amber" },
 };
 
 // Situation de chaque volet par rapport à la cible, calculée par le moteur.
@@ -74,21 +76,26 @@ const SECTIONS = [
     ],
   },
   {
-    title: "Chaleur et soleil", icon: "mdi:thermometer-high",
+    title: "Météo et soleil", icon: "mdi:thermometer-high",
     inherit: "inherit_heat",
     description: "Si la température maximale prévue aujourd'hui atteint le seuil, les volets se ferment à la position choisie "
       + "dès que le soleil est dans l'axe de la façade (voir l'orientation, propre à chaque groupe) et assez haut (élévation minimale). "
-      + "Ils se rouvrent quand le soleil quitte la façade. Ne s'applique que de jour, et seulement si une entité météo est choisie.",
+      + "Ils se rouvrent quand le soleil quitte la façade. Ne s'applique que de jour, et seulement si une entité météo est choisie. "
+      + "Bêta — journée froide : si le maximum prévu est sous le seuil froid, les volets se ferment au coucher du soleil, "
+      + "s'ouvrent en grand quand le soleil est sur la façade par ciel dégagé, et restent à la position froid sinon (jamais fermés en journée). "
+      + "Laissez le seuil froid vide pour désactiver ce mode.",
     fields: [
       { key: "weather_entity", label: "Prévisions météo", type: "entity", domain: "weather" },
       { key: "heat_threshold", label: "Seuil de journée chaude", type: "number", min: 10, max: 45, step: 0.5, unit: "°C max prévu" },
       { key: "heat_position", label: "Position en cas de chaleur", type: "number", min: 0, max: 100, step: 5, unit: "% ouvert" },
       { key: "min_elevation", label: "Élévation solaire minimale", type: "number", min: 0, max: 90, step: 1, unit: "°" },
+      { key: "cold_threshold", label: "Seuil de journée froide (bêta)", type: "number", min: -20, max: 15, step: 0.5, unit: "°C max prévu, vide = désactivé" },
+      { key: "cold_position", label: "Position par temps froid à l'ombre", type: "number", min: 20, max: 80, step: 5, unit: "% ouvert" },
     ],
   },
   {
     title: "Orientation de la façade", icon: "mdi:compass-outline",
-    description: "Plage d'azimut du soleil dans laquelle il éclaire cette façade, utilisée par la protection chaleur. "
+    description: "Plage d'azimut du soleil dans laquelle il éclaire cette façade, utilisée par la protection chaleur et le mode froid. "
       + "Repère : 90° est, 180° sud, 270° ouest.",
     fields: [
       { key: "azimuth_min", label: "Azimut solaire min de la façade", type: "number", min: 0, max: 360, step: 1, unit: "°" },
@@ -708,7 +715,7 @@ class CoverManagerPanel extends HTMLElement {
           ${this._icon("mdi:file-tree-outline", "indigo")}
           <div class="grow"><div class="ttl">Configuration commune</div>
             <div class="sub">Réglages partagés par les groupes. Dans chaque groupe, les sections Horaires, Jour et nuit,
-            et Chaleur et soleil peuvent reprendre ces valeurs (« Commune ») ou garder les leurs (« Propre au groupe »).
+            et Météo et soleil peuvent reprendre ces valeurs (« Commune ») ou garder les leurs (« Propre au groupe »).
             Le nom, les volets, l'orientation de la façade et les capteurs d'ouverture restent propres à chaque groupe.</div></div>
         </div>
         <h2>Groupes qui en héritent</h2>
@@ -986,7 +993,7 @@ class CoverManagerPanel extends HTMLElement {
       "mdi:clock-outline", "blue", "Plage horaire aujourd'hui", `${p.ouverture} → ${p.fermeture}`,
       [
         `Ouverture : ${p.ouverture_soleil ? `lever du ${sun(options.sunrise_offset)}` : "heure configurée"}`,
-        `Fermeture : ${p.fermeture_soleil ? `coucher du ${sun(options.sunset_offset)}` : "heure configurée"}`,
+        `Fermeture : ${p.fermeture_froid ? "coucher du soleil (journée froide)" : p.fermeture_soleil ? `coucher du ${sun(options.sunset_offset)}` : "heure configurée"}`,
         p.week_end ? "Horaires du week-end" : "",
         p.dans_la_plage ? "Maintenant : dans la plage" : "Maintenant : hors plage → nuit",
       ],
@@ -1035,7 +1042,28 @@ class CoverManagerPanel extends HTMLElement {
         hot ? "hot" : "",
       );
     }
-    return `<div class="why">${schedule}${daynight}${heat}</div>`;
+    // --- Froid (bêta)
+    const f = d.froid;
+    let cold = "";
+    if (f && f.max_prevu != null) {
+      const active = f.journee_froide;
+      const measured = f.meteo !== undefined;
+      cold = tile(
+        "mdi:snowflake", active ? (f.facade_ensoleillee ? "amber" : "blue") : "grey", "Journée froide (bêta)",
+        !active ? "Pas de journée froide"
+          : !measured ? "Active (évaluée de jour)"
+          : f.facade_ensoleillee ? "Soleil sur la façade : ouvert" : `À l'ombre : ${f.position} %`,
+        [
+          `Max prévu ${f.max_prevu} °C (seuil ${f.seuil} °C)`,
+          active ? "Fermeture avancée au coucher du soleil" : "",
+          measured ? `Météo : ${f.meteo ?? "inconnue"} (ciel dégagé : ${yes(f.ciel_degage)})` : "",
+          measured && f.azimut != null ? `Soleil : azimut ${f.azimut}° (façade ${f.azimut_min}–${f.azimut_max}°), élévation ${f.elevation}° (min ${f.elevation_min}°)` : "",
+          f.changement_prevu ? `Changement à ${this._time(f.changement_prevu)} si l'ensoleillement se maintient` : "",
+        ],
+        active ? "" : "dim",
+      );
+    }
+    return `<div class="why">${schedule}${daynight}${heat}${cold}</div>`;
   }
 
   _renderMessage() {

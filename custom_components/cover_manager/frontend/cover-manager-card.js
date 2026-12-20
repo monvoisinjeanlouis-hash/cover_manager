@@ -15,6 +15,8 @@ const DOMAIN = "cover_manager";
 const RULES = {
   day: { label: "Jour", icon: "mdi:white-balance-sunny", color: "#f59f00" },
   heat: { label: "Chaleur", icon: "mdi:thermometer-high", color: "#e8590c" },
+  cold: { label: "Froid", icon: "mdi:snowflake", color: "#1c7ed6" },
+  cold_sun: { label: "Froid ensoleillé", icon: "mdi:weather-sunny-alert", color: "#fab005" },
   night: { label: "Nuit", icon: "mdi:weather-night", color: "#5c7cfa" },
   waiting: { label: "En attente", icon: "mdi:timer-sand", color: "#1098ad" },
   paused: { label: "En pause", icon: "mdi:pause-circle-outline", color: "#868e96" },
@@ -218,7 +220,7 @@ class CoverManagerCard extends HTMLElement {
     const counts = {};
     groups.forEach((g) => { counts[g.state?.state] = (counts[g.state?.state] || 0) + 1; });
     const parts = [`${groups.length} groupe${groups.length > 1 ? "s" : ""}`];
-    for (const key of ["heat", "paused", "waiting"]) {
+    for (const key of ["heat", "cold", "cold_sun", "paused", "waiting"]) {
       if (counts[key]) parts.push(`${counts[key]} ${RULES[key].label.toLowerCase()}`);
     }
     // Prochain changement, tous groupes confondus.
@@ -403,6 +405,15 @@ class CoverManagerCard extends HTMLElement {
         `Journée chaude · ${Math.round(heat.max_prevu)} °C${heat.facade_ensoleillee ? " · soleil sur la façade" : ""}`,
         RULES.heat.color,
         `Seuil ${heat.seuil} °C`,
+      ));
+    }
+    const cold = d.froid;
+    if (cold?.journee_froide) {
+      chips.push(chip(
+        "mdi:snowflake",
+        `Journée froide · ${Math.round(cold.max_prevu)} °C${cold.facade_ensoleillee ? " · soleil sur la façade" : ""}`,
+        RULES.cold.color,
+        `Seuil ${cold.seuil} °C · fermeture au coucher du soleil`,
       ));
     }
     return chips.length ? `<div class="chips">${chips.join("")}</div>` : "";

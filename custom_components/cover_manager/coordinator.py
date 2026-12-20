@@ -18,12 +18,16 @@ from homeassistant.util import dt as dt_util
 
 from .const import *  # noqa: F403
 from .const import (
+    COLD_HYSTERESIS,
+    COLD_MIN_ELEVATION,
+    COLD_SUN_DELAY,
     DATA_CENTRAL,
     DEFAULTS,
     DOMAIN,
     FORECAST_REFRESH,
     HEAT_HYSTERESIS,
     INHERITABLE_SECTIONS,
+    SUNNY_CONDITIONS,
 )
 
 # Un ordre envoyé récemment explique qu'un volet ne soit pas encore à la cible.
@@ -87,6 +91,9 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # Ils évitent de basculer jour/nuit ou chaleur au moindre bruit de capteur.
         self._day: bool | None = None
         self._heat = False
+        # Journée froide (bêta) et ensoleillement confirmé de la façade.
+        self._cold = False
+        self._cold_sunny: bool | None = None
         self._since: dict[str, datetime] = {}  # Début des périodes de condition soutenue.
         self._applied: dict[str, int] = {}  # Dernière cible demandée à chaque volet.
         self._sent: dict[str, datetime] = {}  # Heure du dernier ordre envoyé à chaque volet.
@@ -279,13 +286,17 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             self._sensor_problems[weather] = problem
 
     # ------------------------------------------------------------ règles
-    def _window(self, when: datetime) -> dict:
+    def _window(self, when: datetime, cold: bool = False) -> dict:
         """Plage horaire effective du jour de `when`.
 
         Les horaires du week-end remplacent les horaires standard lorsqu'ils
         sont renseignés. Sans capteur de luminosité, le lever et le coucher du
         soleil (décalés) resserrent la plage : on ouvre au plus tard des deux
         heures d'ouverture et on ferme au plus tôt des deux heures de fermeture.
+
+        Une journée froide (`cold`) avance la fermeture au coucher du soleil,
+        quelle que soit la méthode jour/nuit : après le coucher, le vitrage ne
+        fait plus que perdre de la chaleur. L'ouverture n'est jamais retardée.
         """
         o = self.opts
         # Les jours 5 et 6 représentent samedi et dimanche.
@@ -306,9 +317,15 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 open_t, sun_open = sunrise, True
             if sunset is not None and sunset < close_t:
                 close_t, sun_close = sunset, True
+        cold_close = False
+        if cold:
+            offset = o[CONF_SUNSET_OFFSET] if o.get(CONF_SUN_MODE) else 0
+            sunset = self._sun_time("sunset", offset, when)
+            if sunset is not None and sunset < close_t:
+                close_t, sun_close, cold_close = sunset, True, True
         return {
             "open": open_t, "close": close_t, "weekend": weekend,
-            "sun_open": sun_open, "sun_close": sun_close,
+            "sun_open": sun_open, "sun_close": sun_close, "cold_close": cold_close,
         }
 
     def _upcoming(self, now: datetime) -> list[dict]:
@@ -325,7 +342,8 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         found: dict[str, dict] = {}
         for offset in (0, 1):
             day = now + timedelta(days=offset)
-            w = self._window(day)
+            # La prévision froide ne vaut que pour aujourd'hui.
+            w = self._window(day, cold=self._cold and offset == 0)
             opening = datetime.combine(day.date(), w["open"], tzinfo=now.tzinfo)
             closing = datetime.combine(day.date(), w["close"], tzinfo=now.tzinfo)
             if opening >= closing:
@@ -361,11 +379,20 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         o = self.opts
         now = dt_util.now()
         lux_sensor = o.get(CONF_LUX_SENSOR)
-        window = self._window(now)
+        # Journée froide : évaluée avant la plage horaire, qu'elle peut raccourcir.
+        fmax = self._forecast_max
+        cold_threshold = o.get(CONF_COLD_THRESHOLD)
+        if fmax is None or cold_threshold is None:
+            self._cold = False
+        elif self._cold:
+            self._cold = fmax <= cold_threshold + COLD_HYSTERESIS
+        else:
+            self._cold = fmax <= cold_threshold
+        window = self._window(now, cold=self._cold)
         open_t, close_t = window["open"], window["close"]
         sun_note = (", lever du soleil" if window["sun_open"] else "") + (
             ", coucher du soleil" if window["sun_close"] else ""
-        )
+        ) + (" (journée froide)" if window["cold_close"] else "")
         in_window = open_t <= now.time() < close_t
         span = f"{open_t:%H:%M}–{close_t:%H:%M}{sun_note}"
         self._diag = {
@@ -376,9 +403,13 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 "dans_la_plage": in_window,
                 "ouverture_soleil": window["sun_open"],
                 "fermeture_soleil": window["sun_close"],
+                "fermeture_froid": window["cold_close"],
             },
             "luminosite": None,
             "chaleur": None,
+            "froid": None if cold_threshold is None else {
+                "max_prevu": fmax, "seuil": cold_threshold, "journee_froide": self._cold,
+            },
         }
 
         # La lumière confirme les transitions jour/nuit après le délai configuré.
@@ -459,12 +490,13 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # protection thermique ne peut s'appliquer qu'en période de jour.
         if not self._day:
             self._heat = False
+            self._cold_sunny = None
+            self._since.pop("cold_sun", None)
             return 0, RULE_NIGHT, reason
 
         # --- Chaleur : fermeture partielle si le soleil tape sur la façade.
         # Une journée chaude prévue ferme les volets dès que le soleil atteint
         # la façade, avant que la chaleur ne s'accumule dans la pièce.
-        fmax = self._forecast_max
         # Hystérésis : une prévision révisée légèrement à la baisse ne rouvre pas.
         if fmax is None:
             self._heat = False
@@ -477,12 +509,8 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             "max_prevu": fmax, "seuil": o[CONF_HEAT_THRESHOLD], "journee_chaude": self._heat,
         }
         if self._heat and sun is not None:
-            # L'azimut indique la direction du soleil ; l'élévation détermine sa hauteur.
-            az = float(sun.attributes.get("azimuth", 0))
-            el = float(sun.attributes.get("elevation", -90))
+            az, el, facing = self._sun_on_facade(sun)
             lo, hi = o[CONF_AZIMUTH_MIN], o[CONF_AZIMUTH_MAX]
-            # La seconde forme gère une plage qui traverse 0°/360°.
-            facing = (lo <= az <= hi) if lo <= hi else (az >= lo or az <= hi)
             # Le soleil doit être dans la plage de la façade et assez haut.
             sunny = facing and el >= o[CONF_MIN_ELEVATION]
             self._diag["chaleur"].update(
@@ -510,8 +538,80 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 "sun.sun présent=%s)",
                 self.entry.title, fmax, o[CONF_HEAT_THRESHOLD], sun is not None,
             )
+        if self._cold:
+            return self._evaluate_cold(sun, fmax, now)
+        self._cold_sunny = None
+        self._since.pop("cold_sun", None)
         # Aucun déclenchement thermique : les volets suivent la règle normale du jour.
         return 100, RULE_DAY, reason
+
+    def _sun_on_facade(self, sun) -> tuple[float, float, bool]:
+        """Azimut, élévation du soleil et présence dans l'axe de la façade."""
+        o = self.opts
+        # L'azimut indique la direction du soleil ; l'élévation détermine sa hauteur.
+        az = float(sun.attributes.get("azimuth", 0))
+        el = float(sun.attributes.get("elevation", -90))
+        lo, hi = o[CONF_AZIMUTH_MIN], o[CONF_AZIMUTH_MAX]
+        # La seconde forme gère une plage qui traverse 0°/360°.
+        facing = (lo <= az <= hi) if lo <= hi else (az >= lo or az <= hi)
+        return az, el, facing
+
+    def _evaluate_cold(self, sun, fmax: float, now: datetime) -> tuple[int, str, str]:
+        """Journée froide (bêta) : profiter du soleil, sinon limiter les pertes.
+
+        Soleil sur la façade et ciel dégagé : ouverture complète pour les
+        apports solaires et la lumière. Sinon : position partielle, jamais
+        fermée, pour ne pas rester dans le noir. Un changement d'ensoleillement
+        doit se maintenir quelques minutes pour éviter de réagir à chaque nuage.
+        """
+        o = self.opts
+        weather = self.hass.states.get(o.get(CONF_WEATHER) or "")
+        condition = weather.state if weather is not None else None
+        clear = condition in SUNNY_CONDITIONS
+        az = el = None
+        facing = False
+        if sun is not None:
+            az, el, facing = self._sun_on_facade(sun)
+        sunny = clear and facing and el >= COLD_MIN_ELEVATION
+        if self._cold_sunny is None:
+            # Premier passage de la journée : pas d'état antérieur à confirmer.
+            self._cold_sunny = sunny
+            self._since.pop("cold_sun", None)
+        elif sunny != self._cold_sunny:
+            if self._sustained("cold_sun", True, COLD_SUN_DELAY, now):
+                self._cold_sunny = sunny
+                self._since.pop("cold_sun", None)
+        else:
+            self._since.pop("cold_sun", None)
+        pending = self._since.get("cold_sun")
+        self._diag["froid"].update(
+            meteo=condition, ciel_degage=clear,
+            azimut=None if az is None else round(az),
+            elevation=None if el is None else round(el),
+            azimut_min=o[CONF_AZIMUTH_MIN], azimut_max=o[CONF_AZIMUTH_MAX],
+            elevation_min=COLD_MIN_ELEVATION,
+            soleil_mesure=sunny, facade_ensoleillee=self._cold_sunny,
+            position=int(o[CONF_COLD_POSITION]),
+            changement_prevu=(
+                None if pending is None
+                else (pending + timedelta(minutes=COLD_SUN_DELAY)).isoformat()
+            ),
+        )
+        _LOGGER.debug(
+            "%s : journée froide (max %s °C), météo=%s, azimut=%s°, élévation=%s°, "
+            "dans l'axe=%s, ensoleillé mesuré=%s, retenu=%s",
+            self.entry.title, fmax, condition, az, el, facing, sunny, self._cold_sunny,
+        )
+        head = f"journée froide prévue (max {fmax:.0f} °C)"
+        if self._cold_sunny:
+            return 100, RULE_COLD_SUN, f"{head}, soleil sur la façade : apports solaires"
+        if not clear:
+            why = f"ciel couvert ({condition})" if condition else "météo inconnue"
+        elif not facing:
+            why = "façade à l'ombre"
+        else:
+            why = "soleil trop bas"
+        return int(o[CONF_COLD_POSITION]), RULE_COLD, f"{head}, {why} : limitation des pertes"
 
     # ----------------------------------------------------------- action
     async def _async_update_data(self) -> CoordinatorData:

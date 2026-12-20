@@ -7,7 +7,10 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, PANEL_URL, RULE_DAY, RULE_HEAT, RULE_NIGHT, RULE_PAUSED, RULE_WAITING
+from .const import (
+    DOMAIN, PANEL_URL, RULE_COLD, RULE_COLD_SUN, RULE_DAY, RULE_HEAT, RULE_NIGHT, RULE_PAUSED,
+    RULE_WAITING,
+)
 from .coordinator import CoverManagerConfigEntry, CoverManagerCoordinator
 
 
@@ -24,7 +27,9 @@ class RuleSensor(CoordinatorEntity[CoverManagerCoordinator], SensorEntity):
     _attr_name = "Règle active"
     _attr_icon = "mdi:format-list-checks"
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = [RULE_PAUSED, RULE_WAITING, RULE_NIGHT, RULE_DAY, RULE_HEAT]
+    _attr_options = [
+        RULE_PAUSED, RULE_WAITING, RULE_NIGHT, RULE_DAY, RULE_HEAT, RULE_COLD, RULE_COLD_SUN,
+    ]
     # Détails de diagnostic : utiles en direct, inutiles dans l'historique.
     _unrecorded_attributes = frozenset(
         {"regle_depuis", "details", "volets", "prochains_changements"}

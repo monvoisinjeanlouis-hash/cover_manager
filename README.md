@@ -99,6 +99,17 @@ entities:
 show_covers: true
 ```
 
+### Journées froides (bêta)
+
+Renseignez un **seuil de journée froide** (section **Météo et soleil**, entité météo requise). Quand la température maximale prévue aujourd'hui est sous ce seuil (hystérésis de 2 °C) :
+
+- les volets se ferment **au coucher du soleil** si l'heure de fermeture prévue est plus tardive : la nuit, le vitrage ne fait que perdre de la chaleur. L'ouverture du matin n'est jamais retardée ;
+- de jour, **soleil sur la façade et ciel dégagé** (`sunny` ou `partlycloudy`, soleil à plus de 5° au-dessus de l'horizon) : ouverture complète pour profiter des apports solaires et de la lumière (règle `cold_sun`) ;
+- sinon (façade à l'ombre, ciel couvert) : **position par temps froid** (20 à 80 %, 50 % par défaut), jamais fermée en journée (règle `cold`) ;
+- un changement d'ensoleillement doit durer 15 minutes pour être pris en compte.
+
+La protection chaleur reste prioritaire. Laissez le seuil vide pour désactiver ce mode.
+
 ### Configuration commune
 
 Lorsque plusieurs groupes partagent les mêmes réglages, l'onglet **Configuration commune** du panneau permet de les définir une seule fois. Trois sections sont concernées :
@@ -107,7 +118,7 @@ Lorsque plusieurs groupes partagent les mêmes réglages, l'onglet **Configurati
 | --- | --- |
 | Horaires | Heures d'ouverture et de fermeture, horaires du week-end |
 | Jour et nuit | Méthode (horaires seuls, soleil ou capteur) et tous ses réglages |
-| Chaleur et soleil | Prévisions météo, seuil de journée chaude, position en cas de chaleur, élévation solaire minimale |
+| Météo et soleil | Prévisions météo, seuil de journée chaude, position en cas de chaleur, élévation solaire minimale, seuil de journée froide, position par temps froid |
 
 Dans chaque groupe, ces sections portent un sélecteur **Commune / Propre au groupe** :
 

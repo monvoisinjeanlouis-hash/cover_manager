@@ -22,6 +22,9 @@ CONF_AZIMUTH_MIN = "azimuth_min"
 CONF_AZIMUTH_MAX = "azimuth_max"
 CONF_MIN_ELEVATION = "min_elevation"
 CONF_WINDOW_SENSORS = "window_sensors"
+# Bêta : journées froides. Seuil vide = mode froid désactivé.
+CONF_COLD_THRESHOLD = "cold_threshold"
+CONF_COLD_POSITION = "cold_position"
 
 # Configuration commune : chaque groupe hérite, section par section, des
 # réglages centraux ou garde les siens. Le nom, les volets, l'orientation de la
@@ -39,6 +42,7 @@ INHERITABLE_SECTIONS = {
     ),
     CONF_INHERIT_HEAT: (
         CONF_WEATHER, CONF_HEAT_THRESHOLD, CONF_HEAT_POSITION, CONF_MIN_ELEVATION,
+        CONF_COLD_THRESHOLD, CONF_COLD_POSITION,
     ),
 }
 INHERITABLE_KEYS = frozenset(k for keys in INHERITABLE_SECTIONS.values() for k in keys)
@@ -59,10 +63,21 @@ DEFAULTS = {
     CONF_AZIMUTH_MIN: 90,
     CONF_AZIMUTH_MAX: 270,
     CONF_MIN_ELEVATION: 15,
+    CONF_COLD_POSITION: 50,
 }
 
 # L'hystérésis évite les allers-retours autour du seuil de température.
 HEAT_HYSTERESIS = 2  # °C sous le seuil (max prévu) pour désactiver le mode chaleur
+COLD_HYSTERESIS = 2  # °C au-dessus du seuil (max prévu) pour désactiver le mode froid
+
+# Mode froid : le soleil d'hiver est bas. Il entre loin dans les pièces même à
+# faible hauteur : l'élévation minimale de la protection chaleur (pensée pour
+# un soleil d'été) exclurait les façades est et ouest tout l'hiver.
+COLD_MIN_ELEVATION = 5  # °
+# États météo considérés comme ensoleillés pour profiter des apports solaires.
+SUNNY_CONDITIONS = frozenset({"sunny", "partlycloudy"})
+# Un changement d'ensoleillement doit durer pour éviter de réagir à chaque nuage.
+COLD_SUN_DELAY = 15  # minutes
 
 # Les prévisions changent lentement : inutile d'interroger le service chaque minute.
 FORECAST_REFRESH = 30  # minutes entre deux lectures des prévisions
@@ -73,6 +88,8 @@ RULE_WAITING = "waiting"
 RULE_NIGHT = "night"
 RULE_DAY = "day"
 RULE_HEAT = "heat"
+RULE_COLD = "cold"
+RULE_COLD_SUN = "cold_sun"
 
 # Panneau de gestion dans l'interface Home Assistant.
 CONF_SHOW_IN_SIDEBAR = "show_in_sidebar"

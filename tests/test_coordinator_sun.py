@@ -39,6 +39,8 @@ class SunFixture(unittest.TestCase):
             hass=SimpleNamespace(states=SimpleNamespace(get={"sensor.lux": self.lux}.get)),
             _day=False,
             _heat=False,
+            _cold=False,
+            _cold_sunny=None,
             _since={},
             _sent={},
             _diag={},
@@ -48,7 +50,7 @@ class SunFixture(unittest.TestCase):
         )
         for name in (
             "_float", "_sustained", "_evaluate", "_sun_time", "_result", "_cover_details",
-            "_window", "_upcoming",
+            "_window", "_upcoming", "_sun_on_facade", "_evaluate_cold",
         ):
             method = getattr(CoverManagerCoordinator, name)
             setattr(self.coordinator, name, method.__get__(self.coordinator))

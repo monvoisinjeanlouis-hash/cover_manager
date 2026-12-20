@@ -39,6 +39,8 @@ class HeatAnticipationTests(unittest.IsolatedAsyncioTestCase):
             hass=SimpleNamespace(states=SimpleNamespace(get=self.states.get), services=self.services),
             _day=True,
             _heat=False,
+            _cold=False,
+            _cold_sunny=None,
             _since={},
             _sent={},
             _diag={},
@@ -53,7 +55,7 @@ class HeatAnticipationTests(unittest.IsolatedAsyncioTestCase):
         for name in (
             "_float", "_sustained", "_evaluate", "_apply", "_async_refresh_forecast",
             "_forecast_problem", "_result", "_cover_details", "_sun_time", "_window",
-            "_upcoming",
+            "_upcoming", "_sun_on_facade", "_evaluate_cold",
         ):
             method = getattr(CoverManagerCoordinator, name)
             setattr(self.coordinator, name, method.__get__(self.coordinator))
