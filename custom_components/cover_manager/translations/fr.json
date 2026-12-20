@@ -47,7 +47,7 @@
           "lux_sensor": "Méthode jour/nuit par la luminosité. Si un capteur est choisi, le suivi du lever et du coucher du soleil est ignoré.",
           "sun_mode": "Méthode jour/nuit par le soleil, utilisée seulement si aucun capteur de luminosité n'est choisi. Sans les deux, seuls les horaires comptent.",
           "inherit_schedule": "Les réglages communs se modifient dans le panneau « Gestion des volets ». Une section héritée remplace les réglages du groupe correspondants ; l'azimut et les capteurs d'ouverture restent propres au groupe.",
-          "cold_threshold": "Bêta. Si le max prévu est sous ce seuil : fermeture au coucher du soleil ; de jour, ouverture complète quand le soleil est sur la façade par ciel dégagé et pendant la plage d'ouverture garantie, volets fermés sinon. La journée chaude reste prioritaire."
+          "cold_threshold": "Bêta. Si le max prévu est sous ce seuil : fermeture au coucher du soleil ; de jour, ouverture complète quand le soleil est sur la façade par ciel dégagé et pendant la plage d'ouverture garantie, volets fermés sinon."
         }
       }
     }

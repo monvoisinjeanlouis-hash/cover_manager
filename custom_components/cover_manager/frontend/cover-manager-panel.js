@@ -95,7 +95,7 @@ const SECTIONS = [
         keys: ["cold_threshold", "cold_open_start", "cold_open_end"],
         description: "Si le maximum prévu est sous le seuil, les volets s'ouvrent en grand quand le soleil est sur la façade par ciel dégagé "
           + "et pendant la plage d'ouverture garantie (même par temps sombre) ; sinon ils restent fermés. "
-          + "Ils se ferment au coucher du soleil. La journée chaude reste prioritaire.",
+          + "Ils se ferment au coucher du soleil.",
       },
     ],
     fields: [
