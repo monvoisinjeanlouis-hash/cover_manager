@@ -92,9 +92,9 @@ const SECTIONS = [
       },
       {
         title: "Journée froide (bêta)", icon: "mdi:snowflake", tone: "blue", toggle: "cold_enabled",
-        keys: ["cold_threshold", "cold_open_start", "cold_open_end"],
+        keys: ["cold_threshold", "cold_open_enabled", "cold_open_start", "cold_open_end"],
         description: "Si le maximum prévu est sous le seuil, les volets s'ouvrent en grand quand le soleil est sur la façade par ciel dégagé "
-          + "et pendant la plage d'ouverture garantie (même par temps sombre) ; sinon ils restent fermés. "
+          + "et, si elle est activée, pendant la plage d'ouverture garantie (même par temps sombre) ; sinon ils restent fermés. "
           + "Ils se ferment au coucher du soleil.",
       },
     ],
@@ -107,8 +107,10 @@ const SECTIONS = [
       { key: "heat_position", label: "Position en cas de chaleur", type: "number", min: 0, max: 100, step: 5, unit: "% ouvert" },
       { key: "min_elevation", label: "Élévation solaire minimale", type: "number", min: 0, max: 90, step: 1, unit: "°" },
       { key: "cold_threshold", label: "Seuil de journée froide", type: "number", min: -20, max: 15, step: 0.5, unit: "°C max prévu" },
-      { key: "cold_open_start", label: "Ouverture garantie : début", type: "time" },
-      { key: "cold_open_end", label: "Ouverture garantie : fin", type: "time" },
+      // Plage garantie facultative : ses horaires sont grisés quand elle est désactivée.
+      { key: "cold_open_enabled", label: "Ouverture garantie", type: "boolean", rerender: true },
+      { key: "cold_open_start", label: "Ouverture garantie : début", type: "time", requires: "cold_open_enabled" },
+      { key: "cold_open_end", label: "Ouverture garantie : fin", type: "time", requires: "cold_open_enabled" },
     ],
   },
   {
@@ -898,7 +900,8 @@ class CoverManagerPanel extends HTMLElement {
 
   _field(f, src = this._draft, locked = false) {
     const v = src[f.key];
-    const dis = locked ? "disabled" : "";
+    // `requires` : réglage sans effet tant que l'interrupteur nommé est désactivé.
+    const dis = locked || (f.requires && !src[f.requires]) ? "disabled" : "";
     const label = `<span class="label">${esc(f.label)}${f.required ? " *" : ""}${f.hint ? ` <em>${esc(f.hint)}</em>` : ""}</span>`;
     switch (f.type) {
       case "text":
@@ -906,7 +909,7 @@ class CoverManagerPanel extends HTMLElement {
       case "time":
         return `<label class="field">${label}<input type="time" step="60" data-key="${f.key}" value="${esc((v || "").slice(0, 5))}" ${f.required ? "required" : ""} ${dis}></label>`;
       case "boolean":
-        return `<label class="field wide">${label}<span class="sw"><input type="checkbox" data-key="${f.key}" data-bool ${v ? "checked" : ""} ${dis}><span></span></span></label>`;
+        return `<label class="field wide">${label}<span class="sw"><input type="checkbox" data-key="${f.key}" data-bool ${f.rerender ? "data-rerender" : ""} ${v ? "checked" : ""} ${dis}><span></span></span></label>`;
       case "number":
         return `<label class="field">${label}<span class="with-unit">
           <input type="number" data-key="${f.key}" data-number min="${f.min}" max="${f.max}" step="${f.step}" value="${esc(v)}" ${dis}>
@@ -1096,7 +1099,8 @@ class CoverManagerPanel extends HTMLElement {
         [
           `Max prévu ${fmax} °C (seuil froid ${f.seuil} °C)`,
           "Fermeture avancée au coucher du soleil",
-          f.plage_ouverte ? `Ouverture garantie ${f.plage_ouverte}${f.dans_plage_ouverte ? " (en cours)" : ""}` : "",
+          f.plage_ouverte ? `Ouverture garantie ${f.plage_ouverte}${f.dans_plage_ouverte ? " (en cours)" : ""}`
+            : measured ? "Ouverture garantie désactivée" : "",
           measured ? `Météo : ${f.meteo ?? "inconnue"} (ciel dégagé : ${yes(f.ciel_degage)})` : "",
           measured ? sunLine(f) : "",
           f.changement_prevu ? `Changement à ${this._time(f.changement_prevu)} si l'ensoleillement se maintient` : "",

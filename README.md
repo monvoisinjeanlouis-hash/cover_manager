@@ -11,7 +11,7 @@ Simple Cover Manager est une intégration personnalisée [Home Assistant](https:
 - Délai configurable pour éviter les changements dus à une variation lumineuse passagère.
 - Fermeture partielle anticipée les jours chauds : la température maximale prévue par une entité `weather` déclenche la protection dès l'arrivée du soleil sur la façade, sans attendre que la chaleur s'installe.
 - Hystérésis sur la prévision pour éviter les allers-retours quand elle est révisée autour du seuil.
-- **Bêta** — gestion des journées froides : fermeture au coucher du soleil, ouverture en grand quand le soleil est sur la façade, plage d'ouverture garantie pour ne pas rester dans le noir, volets fermés le reste du temps.
+- **Bêta** — gestion des journées froides : fermeture au coucher du soleil, ouverture en grand quand le soleil est sur la façade, plage d'ouverture garantie (désactivable) pour ne pas rester dans le noir, volets fermés le reste du temps.
 - Interrupteur d'activation pour la gestion des journées chaudes et pour celle des journées froides.
 - Blocage de toute fermeture tant qu'une porte ou une fenêtre configurée est ouverte.
 - Interrupteur pour mettre temporairement l'automatisme en pause.
@@ -108,7 +108,7 @@ La section **Météo et soleil** contient l'entité **Prévisions météo**, com
 | Bloc | Par défaut | Réglages |
 | --- | --- | --- |
 | **Journée chaude** | Activé | Seuil (`28 °C` max prévu), position en cas de chaleur (`30 %`), élévation solaire minimale (`15°`) |
-| **Journée froide (bêta)** | Désactivé | Seuil (`6 °C` max prévu), début et fin de la plage d'ouverture garantie (`11:00`–`15:00`) |
+| **Journée froide (bêta)** | Désactivé | Seuil (`6 °C` max prévu), plage d'ouverture garantie activée, de `11:00` à `15:00` |
 
 Les deux modes ont besoin d'une entité météo et utilisent l'**orientation de la façade** du groupe. Leur fonctionnement est détaillé dans [Règle chaleur et prévisions météo](#règle-chaleur-et-prévisions-météo) et [Règle journée froide (bêta)](#règle-journée-froide-bêta).
 
@@ -120,7 +120,7 @@ Lorsque plusieurs groupes partagent les mêmes réglages, l'onglet **Configurati
 | --- | --- |
 | Horaires | Heures d'ouverture et de fermeture, horaires du week-end |
 | Jour et nuit | Méthode (horaires seuls, soleil ou capteur) et tous ses réglages |
-| Météo et soleil | Prévisions météo, activation et seuil de journée chaude, position en cas de chaleur, élévation solaire minimale, activation et seuil de journée froide, plage d'ouverture garantie |
+| Météo et soleil | Prévisions météo, activation et seuil de journée chaude, position en cas de chaleur, élévation solaire minimale, activation et seuil de journée froide, activation et horaires de la plage d'ouverture garantie |
 
 Dans chaque groupe, ces sections portent un sélecteur **Commune / Propre au groupe** :
 
@@ -167,6 +167,7 @@ Quelle que soit la méthode, les volets restent fermés en dehors de la plage ho
 | Élévation solaire minimale | Hauteur minimale du soleil pour prendre en compte la chaleur |
 | Activer la gestion des journées froides | Interrupteur du bloc **Journée froide** (bêta, désactivé par défaut) |
 | Seuil de journée froide | Température maximale prévue sous laquelle la journée est considérée froide (`6 °C` par défaut) |
+| Ouverture garantie | Active la plage d'ouverture garantie (activée par défaut). Désactivée, seul le soleil sur la façade ouvre les volets une journée froide |
 | Ouverture garantie : début / fin | Plage pendant laquelle les volets restent ouverts une journée froide, même par temps sombre (`11:00` à `15:00` par défaut) |
 | Capteurs d'ouverture | Fenêtres ou portes qui bloquent toute fermeture |
 
@@ -273,7 +274,7 @@ flowchart TD
 - **Soir** : la fermeture est avancée au **coucher du soleil** si l'heure de fermeture prévue est plus tardive, quelle que soit la méthode jour/nuit. Avec le suivi du soleil, le décalage au coucher s'applique. Un capteur de luminosité peut toujours fermer plus tôt un soir sombre. L'heure d'ouverture du matin n'est jamais retardée.
 - **Soleil sur la façade** : l'azimut du soleil est dans la plage de la façade et son élévation atteint `5°`. Ce minimum est volontairement plus bas que l'élévation minimale de la protection chaleur : le soleil d'hiver est bas, et il entre loin dans les pièces. Le ciel est jugé dégagé quand l'entité météo est à l'état `sunny` ou `partlycloudy`.
 - **Changement d'ensoleillement** : un passage du soleil à l'ombre, ou l'inverse, doit se maintenir **15 minutes** pour être appliqué. Un nuage passager ne fait pas bouger les volets. Le premier passage de la journée s'applique immédiatement.
-- **Plage d'ouverture garantie** : les volets restent ouverts même si le capteur de luminosité indique la nuit (orage, ciel très sombre), tant que l'on est dans la plage horaire. Hors journée froide, elle n'a aucun effet.
+- **Plage d'ouverture garantie** : les volets restent ouverts même si le capteur de luminosité indique la nuit (orage, ciel très sombre), tant que l'on est dans la plage horaire. Hors journée froide, elle n'a aucun effet. Elle se désactive par l'interrupteur **Ouverture garantie** : les volets restent alors fermés tant que le soleil n'est pas sur la façade.
 - **Sinon** : les volets sont fermés, y compris le matin entre l'heure d'ouverture et le début de la plage garantie si le soleil n'est pas sur la façade.
 - **Hystérésis** : une journée reste froide jusqu'à ce que la prévision dépasse le seuil plus `2 °C`.
 - **Priorité** : la journée chaude passe avant la journée froide. Les capteurs d'ouverture bloquent toujours les fermetures.

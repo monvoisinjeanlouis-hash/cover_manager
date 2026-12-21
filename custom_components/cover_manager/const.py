@@ -27,6 +27,8 @@ CONF_HEAT_ENABLED = "heat_enabled"
 CONF_COLD_ENABLED = "cold_enabled"
 CONF_COLD_THRESHOLD = "cold_threshold"
 # Plage d'ouverture garantie d'une journée froide : jamais dans le noir.
+# Activable séparément ; sans elle, seul le soleil sur la façade ouvre.
+CONF_COLD_OPEN_ENABLED = "cold_open_enabled"
 CONF_COLD_OPEN_START = "cold_open_start"
 CONF_COLD_OPEN_END = "cold_open_end"
 
@@ -46,7 +48,8 @@ INHERITABLE_SECTIONS = {
     ),
     CONF_INHERIT_HEAT: (
         CONF_WEATHER, CONF_HEAT_ENABLED, CONF_HEAT_THRESHOLD, CONF_HEAT_POSITION,
-        CONF_MIN_ELEVATION, CONF_COLD_ENABLED, CONF_COLD_THRESHOLD, CONF_COLD_OPEN_START, CONF_COLD_OPEN_END,
+        CONF_MIN_ELEVATION, CONF_COLD_ENABLED, CONF_COLD_THRESHOLD,
+        CONF_COLD_OPEN_ENABLED, CONF_COLD_OPEN_START, CONF_COLD_OPEN_END,
     ),
 }
 INHERITABLE_KEYS = frozenset(k for keys in INHERITABLE_SECTIONS.values() for k in keys)
@@ -71,6 +74,8 @@ DEFAULTS = {
     CONF_HEAT_ENABLED: True,
     CONF_COLD_ENABLED: False,
     CONF_COLD_THRESHOLD: 6,
+    # Plage garantie active par défaut, comme avant son interrupteur.
+    CONF_COLD_OPEN_ENABLED: True,
     CONF_COLD_OPEN_START: "11:00:00",
     CONF_COLD_OPEN_END: "15:00:00",
 }

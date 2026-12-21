@@ -10,6 +10,7 @@ from custom_components.cover_manager.const import (
     CONF_AZIMUTH_MIN,
     CONF_CLOSE_TIME,
     CONF_COLD_ENABLED,
+    CONF_COLD_OPEN_ENABLED,
     CONF_COLD_OPEN_END,
     CONF_COLD_OPEN_START,
     CONF_HEAT_THRESHOLD,
@@ -124,6 +125,28 @@ class ColdDayTests(unittest.TestCase):
         self.now = self.now.replace(hour=12)
         target, rule, _ = self.coordinator._evaluate()
         self.assertEqual((target, rule), (100, RULE_COLD_OPEN))
+
+    def test_disabled_open_window_keeps_covers_closed(self):
+        self.coordinator.opts[CONF_COLD_OPEN_ENABLED] = False
+        self.weather.state = "cloudy"
+        self.now = self.now.replace(hour=12)
+        self.assertEqual(self.evaluate(), (0, RULE_COLD))
+        self.assertFalse(self.coordinator._diag["froid"]["dans_plage_ouverte"])
+        self.assertIsNone(self.coordinator._diag["froid"]["plage_ouverte"])
+
+    def test_disabled_open_window_does_not_override_dark_lux(self):
+        self.coordinator.opts[CONF_COLD_OPEN_ENABLED] = False
+        self.coordinator.opts[CONF_LUX_SENSOR] = "sensor.lux"
+        self.states["sensor.lux"] = SimpleNamespace(state="5")
+        self.coordinator._day = False
+        self.now = self.now.replace(hour=12)
+        self.assertEqual(self.evaluate(), (0, RULE_NIGHT))
+
+    def test_open_window_is_on_by_default(self):
+        self.coordinator.opts.pop(CONF_COLD_OPEN_ENABLED)
+        self.weather.state = "cloudy"
+        self.now = self.now.replace(hour=12)
+        self.assertEqual(self.evaluate(), (100, RULE_COLD_OPEN))
 
     def test_open_window_does_not_override_dark_lux_on_mild_day(self):
         self.coordinator.opts[CONF_LUX_SENSOR] = "sensor.lux"

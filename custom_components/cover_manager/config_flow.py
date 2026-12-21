@@ -63,6 +63,7 @@ def _options_fields(o: dict) -> dict:
         # Bêta : journées froides, avec une plage d'ouverture garantie.
         vol.Optional(CONF_COLD_ENABLED, default=d(CONF_COLD_ENABLED)): BooleanSelector(),
         vol.Optional(CONF_COLD_THRESHOLD, default=d(CONF_COLD_THRESHOLD)): _num(-20, 15, 0.5, "°C"),
+        vol.Optional(CONF_COLD_OPEN_ENABLED, default=d(CONF_COLD_OPEN_ENABLED)): BooleanSelector(),
         vol.Optional(CONF_COLD_OPEN_START, default=d(CONF_COLD_OPEN_START)): TimeSelector(),
         vol.Optional(CONF_COLD_OPEN_END, default=d(CONF_COLD_OPEN_END)): TimeSelector(),
         vol.Optional(CONF_AZIMUTH_MIN, default=d(CONF_AZIMUTH_MIN)): _num(0, 360, 1, "°"),

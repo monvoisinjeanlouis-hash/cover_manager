@@ -573,9 +573,14 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         facing = (lo <= az <= hi) if lo <= hi else (az >= lo or az <= hi)
         return az, el, facing
 
-    def _cold_open(self, now: datetime) -> tuple[time, time, bool]:
-        """Plage d'ouverture garantie d'une journée froide, et si `now` y est."""
+    def _cold_open(self, now: datetime) -> tuple[time | None, time | None, bool]:
+        """Plage d'ouverture garantie d'une journée froide, et si `now` y est.
+
+        Plage désactivée : ni début ni fin, et `now` n'y est jamais.
+        """
         o = self.opts
+        if not o.get(CONF_COLD_OPEN_ENABLED, True):
+            return None, None, False
         start = dt_util.parse_time(o[CONF_COLD_OPEN_START])
         end = dt_util.parse_time(o[CONF_COLD_OPEN_END])
         inside = start is not None and end is not None and start <= now.time() < end
