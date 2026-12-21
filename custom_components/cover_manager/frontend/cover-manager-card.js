@@ -200,13 +200,18 @@ class CoverManagerCard extends HTMLElement {
     this._signature = signature;
 
     const night = sun ? sun.state === "below_horizon" : now.getHours() < 7 || now.getHours() >= 20;
-    this.shadowRoot.innerHTML = `<style>${STYLES}</style>
-      <ha-card class="${dark ? "dark" : ""}">
+    // Le <ha-card> est créé une seule fois : le recréer à chaque rendu lui ferait
+    // perdre les styles que le thème (ou card-mod) lui a appliqués.
+    if (!this._card) {
+      this.shadowRoot.innerHTML = `<style>${STYLES}</style><ha-card></ha-card>`;
+      this._card = this.shadowRoot.querySelector("ha-card");
+    }
+    this._card.classList.toggle("dark", dark);
+    this._card.innerHTML = `
         ${this._header(groups, now, night)}
         <div class="groups">
           ${groups.length ? groups.map((g) => this._group(g, now)).join("") : this._empty()}
-        </div>
-      </ha-card>`;
+        </div>`;
   }
 
   _empty() {
@@ -452,9 +457,6 @@ const STYLES = `
   :host { display: block; min-width: 0; }
   ha-card {
     display: block; overflow: hidden; container-type: inline-size;
-    color: var(--primary-text-color, #212121);
-    background: var(--card-background-color, #fff);
-    border-radius: var(--ha-card-border-radius, 12px);
     --muted: var(--secondary-text-color, #727272);
     --tile: var(--secondary-background-color, rgba(127,127,127,.13));
   }
