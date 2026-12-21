@@ -60,6 +60,8 @@ class RuleSensor(CoordinatorEntity[CoverManagerCoordinator], SensorEntity):
             "raison": d.get("reason"),
             "fermeture_bloquee_par": d.get("blocked_by"),
             "temperature_max_prevue": d.get("forecast_max"),
+            # Température actuelle lue par le mode froid (null s'il est désactivé).
+            "temperature_actuelle": ((d.get("details") or {}).get("froid") or {}).get("temperature"),
             "regle_depuis": d.get("since"),
             "details": d.get("details") or {},
             "volets": d.get("covers") or [],

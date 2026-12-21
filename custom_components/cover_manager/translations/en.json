@@ -33,7 +33,8 @@
           "heat_position": "Heat: position while the sun is on the facade (% open)",
           "min_elevation": "Heat: minimum sun elevation",
           "cold_enabled": "Cold (beta): enable cold day handling",
-          "cold_threshold": "Cold (beta): cold day threshold (forecast max °C)",
+          "cold_threshold": "Cold (beta): cold threshold (current °C)",
+          "outdoor_temp_sensor": "Cold (beta): outdoor temperature sensor",
           "cold_open_enabled": "Cold (beta): enable the guaranteed open window",
           "cold_open_start": "Cold (beta): guaranteed open window start",
           "cold_open_end": "Cold (beta): guaranteed open window end",
@@ -48,7 +49,8 @@
           "lux_sensor": "Day/night method based on light. When a sensor is selected, sunrise/sunset tracking is ignored.",
           "sun_mode": "Day/night method based on the sun, used only when no illuminance sensor is selected. Without either, only the schedule applies.",
           "inherit_schedule": "Shared settings are edited in the \"Cover management\" panel. An inherited section replaces the group's matching settings; azimuth and opening sensors stay specific to the group.",
-          "cold_threshold": "Beta. When the forecast max is below this threshold: close at sunset; by day, fully open while the sun is on the facade under a clear sky and, when enabled, during the guaranteed open window, closed otherwise. Hot days keep priority."
+          "outdoor_temp_sensor": "Optional. Takes priority over the weather entity's current temperature, which is used whenever the sensor is unavailable.",
+          "cold_threshold": "Beta. While the current temperature is below this threshold (changes confirmed after 30 min, ends 2 °C above): close at sunset; by day, fully open while the sun is on the facade under a clear sky and, when enabled, during the guaranteed open window, closed otherwise. Hot days keep priority."
         }
       }
     }

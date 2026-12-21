@@ -417,9 +417,9 @@ class CoverManagerCard extends HTMLElement {
     if (cold?.journee_froide) {
       chips.push(chip(
         "mdi:snowflake",
-        `Journée froide · ${Math.round(cold.max_prevu)} °C${cold.facade_ensoleillee ? " · soleil sur la façade" : ""}`,
+        `Froid${cold.temperature != null ? ` · ${Math.round(cold.temperature)} °C` : ""}${cold.facade_ensoleillee ? " · soleil sur la façade" : ""}`,
         RULES.cold.color,
-        `Seuil ${cold.seuil} °C · fermeture au coucher du soleil${cold.plage_ouverte ? ` · ouvert ${cold.plage_ouverte}` : ""}`,
+        `Seuil ${cold.seuil} °C (température actuelle) · fermeture au coucher du soleil${cold.plage_ouverte ? ` · ouvert ${cold.plage_ouverte}` : ""}`,
       ));
     }
     return chips.length ? `<div class="chips">${chips.join("")}</div>` : "";

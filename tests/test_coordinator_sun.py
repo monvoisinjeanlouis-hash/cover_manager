@@ -50,7 +50,7 @@ class SunFixture(unittest.TestCase):
         )
         for name in (
             "_float", "_sustained", "_evaluate", "_sun_time", "_result", "_cover_details",
-            "_window", "_upcoming", "_sun_on_facade", "_evaluate_cold", "_cold_open",
+            "_window", "_upcoming", "_sun_on_facade", "_evaluate_cold", "_cold_open", "_current_temperature", "_update_cold", "_after_cold_close",
         ):
             method = getattr(CoverManagerCoordinator, name)
             setattr(self.coordinator, name, method.__get__(self.coordinator))

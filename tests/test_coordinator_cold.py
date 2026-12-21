@@ -1,4 +1,4 @@
-"""Tests du mode froid (bêta), piloté par les prévisions et l'ensoleillement."""
+"""Tests du mode froid (bêta), piloté par la température actuelle et l'ensoleillement."""
 
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -17,6 +17,7 @@ from custom_components.cover_manager.const import (
     CONF_LUX_SENSOR,
     CONF_COLD_THRESHOLD,
     CONF_OPEN_TIME,
+    CONF_OUTDOOR_TEMP,
     CONF_WEATHER,
     DEFAULTS,
     RULE_COLD,
@@ -34,7 +35,7 @@ class ColdDayTests(unittest.TestCase):
         # Matinée d'hiver : façade sud, soleil bas au sud-est.
         self.now = datetime(2026, 12, 15, 10, tzinfo=timezone.utc)
         self.sun = SimpleNamespace(attributes={"azimuth": 150, "elevation": 12})
-        self.weather = SimpleNamespace(state="sunny")
+        self.weather = SimpleNamespace(state="sunny", attributes={"temperature": 3})
         self.states = {"sun.sun": self.sun, "weather.home": self.weather}
         self.coordinator = SimpleNamespace(
             opts={
@@ -49,7 +50,7 @@ class ColdDayTests(unittest.TestCase):
             hass=SimpleNamespace(states=SimpleNamespace(get=self.states.get)),
             _day=True,
             _heat=False,
-            _cold=False,
+            _cold=None,
             _cold_sunny=None,
             _since={},
             _diag={},
@@ -58,7 +59,7 @@ class ColdDayTests(unittest.TestCase):
         )
         for name in (
             "_float", "_sustained", "_evaluate", "_sun_time", "_window", "_upcoming",
-            "_sun_on_facade", "_evaluate_cold", "_cold_open",
+            "_sun_on_facade", "_evaluate_cold", "_cold_open", "_current_temperature", "_update_cold", "_after_cold_close",
         ):
             method = getattr(CoverManagerCoordinator, name)
             setattr(self.coordinator, name, method.__get__(self.coordinator))
@@ -77,6 +78,9 @@ class ColdDayTests(unittest.TestCase):
         )
         astral.start()
         self.addCleanup(astral.stop)
+
+    def set_temperature(self, value):
+        self.weather.attributes["temperature"] = value
 
     def evaluate(self):
         target, rule, _ = self.coordinator._evaluate()
@@ -152,7 +156,7 @@ class ColdDayTests(unittest.TestCase):
         self.coordinator.opts[CONF_LUX_SENSOR] = "sensor.lux"
         self.states["sensor.lux"] = SimpleNamespace(state="5")
         self.coordinator._day = False
-        self.coordinator._forecast_max = 12
+        self.set_temperature(12)
         self.now = self.now.replace(hour=12)
         self.assertEqual(self.evaluate(), (0, RULE_NIGHT))
 
@@ -166,6 +170,7 @@ class ColdDayTests(unittest.TestCase):
         self.coordinator.opts[CONF_HEAT_THRESHOLD] = 10
         self.coordinator.opts[CONF_COLD_THRESHOLD] = 12
         self.coordinator._forecast_max = 11
+        self.set_temperature(4)
         self.sun.attributes["elevation"] = 20
         self.now = self.now.replace(hour=12)
         self.assertEqual(self.evaluate(), (30, RULE_HEAT))
@@ -191,14 +196,75 @@ class ColdDayTests(unittest.TestCase):
         self.assertEqual(self.evaluate(), (100, RULE_COLD_SUN))
         self.assertNotIn("cold_sun", self.coordinator._since)
 
-    def test_hysteresis_on_forecast(self):
+    def test_first_evaluation_adopts_current_temperature(self):
+        self.assertEqual(self.evaluate(), (100, RULE_COLD_SUN))
+        self.assertTrue(self.coordinator._cold)
+        self.assertEqual(self.coordinator._diag["froid"]["temperature"], 3)
+
+    def test_forecast_max_no_longer_decides(self):
+        # Prévision froide, mais il fait doux maintenant : pas de mode froid.
+        self.coordinator._forecast_max = 2
+        self.set_temperature(9)
+        self.weather.state = "cloudy"
+        self.assertEqual(self.evaluate(), (100, RULE_DAY))
+
+    def test_entering_cold_must_last_thirty_minutes(self):
+        self.weather.state = "cloudy"
+        self.set_temperature(8)
+        self.assertEqual(self.evaluate(), (100, RULE_DAY))
+        self.set_temperature(5)
+        self.now += timedelta(minutes=1)
+        self.assertEqual(self.evaluate(), (100, RULE_DAY))
+        self.assertIsNotNone(self.coordinator._diag["froid"]["changement_temperature"])
+        self.now += timedelta(minutes=29)
+        self.assertEqual(self.evaluate(), (100, RULE_DAY))
+        self.now += timedelta(minutes=1)
+        self.assertEqual(self.evaluate(), (0, RULE_COLD))
+        self.assertIsNone(self.coordinator._diag["froid"]["changement_temperature"])
+
+    def test_short_dip_below_threshold_is_ignored(self):
+        self.weather.state = "cloudy"
+        self.set_temperature(8)
         self.evaluate()
-        self.coordinator._forecast_max = 7.5  # au-dessus de 6 °C, sous 8 °C
+        self.set_temperature(5.5)
+        self.now += timedelta(minutes=20)
+        self.evaluate()
+        self.set_temperature(6.5)
+        self.now += timedelta(minutes=20)
+        self.assertEqual(self.evaluate(), (100, RULE_DAY))
+        self.assertNotIn("cold_temp", self.coordinator._since)
+
+    def test_hysteresis_on_current_temperature(self):
+        self.evaluate()
+        self.set_temperature(7.5)  # au-dessus de 6 °C, sous 8 °C
+        self.now += timedelta(hours=1)
         self.assertEqual(self.evaluate()[1], RULE_COLD_SUN)
-        self.coordinator._forecast_max = 8.5
+        self.assertNotIn("cold_temp", self.coordinator._since)
+        self.set_temperature(8.5)
+        self.assertEqual(self.evaluate()[1], RULE_COLD_SUN)
+        self.now += timedelta(minutes=30)
         self.assertEqual(self.evaluate(), (100, RULE_DAY))
-        self.coordinator._forecast_max = 7
+        self.set_temperature(7)  # retour sous 8 °C, mais pas sous 6 °C
+        self.now += timedelta(hours=1)
         self.assertEqual(self.evaluate(), (100, RULE_DAY))
+
+    def test_missing_temperature_keeps_cold_state(self):
+        self.evaluate()
+        self.weather.attributes.pop("temperature")
+        self.now += timedelta(hours=1)
+        target, rule, reason = self.coordinator._evaluate()
+        self.assertEqual(rule, RULE_COLD_SUN)
+        self.assertIn("température indisponible", reason)
+
+    def test_evening_warmup_does_not_reopen_after_cold_sunset_close(self):
+        self.evaluate()
+        self.now = self.now.replace(hour=17, minute=10)
+        self.assertEqual(self.evaluate()[1], RULE_NIGHT)
+        self.set_temperature(10)
+        self.now += timedelta(hours=1)
+        self.assertEqual(self.evaluate()[1], RULE_NIGHT)
+        self.assertTrue(self.coordinator._cold)
+        self.assertTrue(self.coordinator._diag["froid"]["maintien_soir"])
 
     def test_toggle_off_disables_cold_mode(self):
         self.coordinator.opts[CONF_COLD_ENABLED] = False
@@ -207,8 +273,36 @@ class ColdDayTests(unittest.TestCase):
         self.assertFalse(self.coordinator._diag["froid"]["active"])
         self.assertFalse(self.coordinator._diag["froid"]["journee_froide"])
 
-    def test_no_forecast_disables_cold_mode(self):
-        self.coordinator._forecast_max = None
+    def test_no_weather_entity_disables_cold_mode(self):
+        self.coordinator.opts[CONF_WEATHER] = None
+        self.assertEqual(self.evaluate(), (100, RULE_DAY))
+        self.assertFalse(self.coordinator._diag["froid"]["journee_froide"])
+
+    def test_outdoor_sensor_has_priority_over_weather(self):
+        self.coordinator.opts[CONF_OUTDOOR_TEMP] = "sensor.outdoor"
+        self.states["sensor.outdoor"] = SimpleNamespace(state="9")
+        self.weather.state = "cloudy"
+        self.assertEqual(self.evaluate(), (100, RULE_DAY))
+        froid = self.coordinator._diag["froid"]
+        self.assertEqual((froid["temperature"], froid["source"]), (9, "sonde"))
+
+    def test_unavailable_outdoor_sensor_falls_back_to_weather(self):
+        self.coordinator.opts[CONF_OUTDOOR_TEMP] = "sensor.outdoor"
+        self.states["sensor.outdoor"] = SimpleNamespace(state="unavailable")
+        self.assertEqual(self.evaluate(), (100, RULE_COLD_SUN))
+        froid = self.coordinator._diag["froid"]
+        self.assertEqual((froid["temperature"], froid["source"]), (3, "meteo"))
+
+    def test_outdoor_sensor_alone_does_not_enable_cold_mode(self):
+        # L'entité météo est obligatoire, même avec une sonde extérieure.
+        self.coordinator.opts[CONF_WEATHER] = None
+        self.coordinator.opts[CONF_OUTDOOR_TEMP] = "sensor.outdoor"
+        self.states["sensor.outdoor"] = SimpleNamespace(state="2")
+        self.assertEqual(self.evaluate(), (100, RULE_DAY))
+        self.assertFalse(self.coordinator._diag["froid"]["journee_froide"])
+
+    def test_no_temperature_at_startup_is_not_cold(self):
+        self.weather.attributes.pop("temperature")
         self.weather.state = "cloudy"
         self.assertEqual(self.evaluate(), (100, RULE_DAY))
 
@@ -220,7 +314,7 @@ class ColdDayTests(unittest.TestCase):
         self.assertTrue(self.coordinator._diag["plage_horaire"]["fermeture_froid"])
 
     def test_mild_day_keeps_configured_closing_time(self):
-        self.coordinator._forecast_max = 12
+        self.set_temperature(12)
         self.now = self.now.replace(hour=17, minute=5)
         self.assertEqual(self.evaluate(), (100, RULE_DAY))
 

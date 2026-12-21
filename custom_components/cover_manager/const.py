@@ -26,6 +26,10 @@ CONF_WINDOW_SENSORS = "window_sensors"
 CONF_HEAT_ENABLED = "heat_enabled"
 CONF_COLD_ENABLED = "cold_enabled"
 CONF_COLD_THRESHOLD = "cold_threshold"
+# Sonde de température extérieure facultative pour le mode froid ; sans elle,
+# ou si elle est indisponible, la température actuelle de l'entité météo,
+# qui reste obligatoire.
+CONF_OUTDOOR_TEMP = "outdoor_temp_sensor"
 # Plage d'ouverture garantie d'une journée froide : jamais dans le noir.
 # Activable séparément ; sans elle, seul le soleil sur la façade ouvre.
 CONF_COLD_OPEN_ENABLED = "cold_open_enabled"
@@ -48,7 +52,7 @@ INHERITABLE_SECTIONS = {
     ),
     CONF_INHERIT_HEAT: (
         CONF_WEATHER, CONF_HEAT_ENABLED, CONF_HEAT_THRESHOLD, CONF_HEAT_POSITION,
-        CONF_MIN_ELEVATION, CONF_COLD_ENABLED, CONF_COLD_THRESHOLD,
+        CONF_MIN_ELEVATION, CONF_COLD_ENABLED, CONF_COLD_THRESHOLD, CONF_OUTDOOR_TEMP,
         CONF_COLD_OPEN_ENABLED, CONF_COLD_OPEN_START, CONF_COLD_OPEN_END,
     ),
 }
@@ -82,7 +86,11 @@ DEFAULTS = {
 
 # L'hystérésis évite les allers-retours autour du seuil de température.
 HEAT_HYSTERESIS = 2  # °C sous le seuil (max prévu) pour désactiver le mode chaleur
-COLD_HYSTERESIS = 2  # °C au-dessus du seuil (max prévu) pour désactiver le mode froid
+COLD_HYSTERESIS = 2  # °C au-dessus du seuil (température actuelle) pour quitter le mode froid
+# La température actuelle doit rester du même côté du seuil pendant ce délai
+# avant d'entrer dans le mode froid ou d'en sortir : pas d'allers-retours
+# lorsqu'elle oscille autour du seuil au fil de la journée.
+COLD_TEMP_DELAY = 30  # minutes
 
 # Mode froid : le soleil d'hiver est bas. Il entre loin dans les pièces même à
 # faible hauteur : l'élévation minimale de la protection chaleur (pensée pour

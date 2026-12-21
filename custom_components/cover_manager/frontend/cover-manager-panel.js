@@ -79,8 +79,8 @@ const SECTIONS = [
   {
     title: "Météo et soleil", icon: "mdi:weather-partly-cloudy",
     inherit: "inherit_heat",
-    description: "La température maximale prévue aujourd'hui par l'entité météo décide si la journée est chaude, froide ou normale. "
-      + "Sans entité météo, aucun des deux modes ne s'applique.",
+    description: "L'entité météo fournit la température maximale prévue aujourd'hui, qui décide d'une journée chaude, "
+      + "et la température actuelle, qui décide du mode froid. Sans entité météo, aucun des deux modes ne s'applique.",
     // Sous-blocs affichés séparément ; les champs restent ceux de la section (même héritage).
     groups: [
       {
@@ -92,10 +92,11 @@ const SECTIONS = [
       },
       {
         title: "Journée froide (bêta)", icon: "mdi:snowflake", tone: "blue", toggle: "cold_enabled",
-        keys: ["cold_threshold", "cold_open_enabled", "cold_open_start", "cold_open_end"],
-        description: "Si le maximum prévu est sous le seuil, les volets s'ouvrent en grand quand le soleil est sur la façade par ciel dégagé "
-          + "et, si elle est activée, pendant la plage d'ouverture garantie (même par temps sombre) ; sinon ils restent fermés. "
-          + "Ils se ferment au coucher du soleil.",
+        keys: ["cold_threshold", "outdoor_temp_sensor", "cold_open_enabled", "cold_open_start", "cold_open_end"],
+        description: "Tant que la température actuelle est sous le seuil, les volets s'ouvrent en grand quand le soleil est sur la façade "
+          + "par ciel dégagé et, si elle est activée, pendant la plage d'ouverture garantie (même par temps sombre) ; sinon ils restent fermés. "
+          + "Ils se ferment au coucher du soleil. Le mode froid prend fin 2 °C au-dessus du seuil ; chaque changement doit durer 30 min. "
+          + "La température vient de la sonde extérieure si elle est choisie, sinon de l'entité météo, obligatoire dans tous les cas.",
       },
     ],
     fields: [
@@ -106,7 +107,8 @@ const SECTIONS = [
       { key: "heat_threshold", label: "Seuil de journée chaude", type: "number", min: 10, max: 45, step: 0.5, unit: "°C max prévu" },
       { key: "heat_position", label: "Position en cas de chaleur", type: "number", min: 0, max: 100, step: 5, unit: "% ouvert" },
       { key: "min_elevation", label: "Élévation solaire minimale", type: "number", min: 0, max: 90, step: 1, unit: "°" },
-      { key: "cold_threshold", label: "Seuil de journée froide", type: "number", min: -20, max: 15, step: 0.5, unit: "°C max prévu" },
+      { key: "cold_threshold", label: "Seuil de froid", type: "number", min: -20, max: 15, step: 0.5, unit: "°C actuels" },
+      { key: "outdoor_temp_sensor", label: "Sonde de température extérieure (facultative)", type: "entity", domain: "sensor", deviceClass: "temperature" },
       // Plage garantie facultative : ses horaires sont grisés quand elle est désactivée.
       { key: "cold_open_enabled", label: "Ouverture garantie", type: "boolean", rerender: true },
       { key: "cold_open_start", label: "Ouverture garantie : début", type: "time", requires: "cold_open_enabled" },
@@ -1076,19 +1078,21 @@ class CoverManagerPanel extends HTMLElement {
       ? `Soleil : azimut ${x.azimut}° (façade ${x.azimut_min}–${x.azimut_max}°), élévation ${x.elevation}° (min ${x.elevation_min}°)`
       : "";
     const THERMAL = "Chaleur / froid";
+    // Origine de la température : sonde, ou météo en remplacement d'une sonde indisponible.
+    const tempSource = () => f.source === "sonde" ? " · sonde"
+      : f.source === "meteo" ? (f.sonde ? " · météo, sonde indisponible" : " · météo") : "";
+    // Mode froid inactif : pourquoi, et quand il pourrait s'activer.
+    const coldLine = () => !coldOn ? "Journée froide (bêta) désactivée"
+      : f.temperature == null ? "Froid : température actuelle indisponible"
+      : `Pas froid : ${f.temperature} °C${tempSource()}, au-dessus du seuil de ${f.seuil} °C`
+        + (f.changement_temperature ? ` (mode froid à ${this._time(f.changement_temperature)} si elle se maintient)` : "");
     let thermal;
     if (!heatOn && !coldOn) {
       thermal = tile("mdi:thermometer-off", "grey", THERMAL, "Désactivées",
         ["Interrupteurs Journée chaude et Journée froide désactivés"], "dim");
     } else if (!(pv.entite ?? options.weather_entity)) {
       thermal = tile("mdi:thermometer-off", "grey", THERMAL, "Inactives",
-        ["Aucune entité météo configurée : la température maximale prévue est nécessaire"], "dim");
-    } else if (fmax == null) {
-      thermal = tile("mdi:thermometer-alert", "amber", THERMAL, "Prévision du jour indisponible", [
-        pv.probleme ? `Cause : ${pv.probleme}` : "Prévision du jour pas encore lue",
-        "Nouvel essai chaque minute",
-        "Ni journée chaude ni journée froide tant qu'elle manque",
-      ]);
+        ["Aucune entité météo configurée : elle est obligatoire pour les journées chaudes et froides"], "dim");
     } else if (f.journee_froide) {
       const measured = f.meteo !== undefined;
       thermal = tile(
@@ -1097,7 +1101,9 @@ class CoverManagerPanel extends HTMLElement {
           : f.facade_ensoleillee ? "Journée froide : soleil sur la façade, ouvert"
           : f.dans_plage_ouverte ? "Journée froide : plage garantie, ouvert" : "Journée froide : pas de soleil, fermé",
         [
-          `Max prévu ${fmax} °C (seuil froid ${f.seuil} °C)`,
+          `Température actuelle ${f.temperature ?? "indisponible"} °C${tempSource()} (seuil ${f.seuil} °C, sortie au-dessus de ${f.seuil_sortie} °C)`,
+          f.changement_temperature ? `Fin du mode froid à ${this._time(f.changement_temperature)} si la température se maintient` : "",
+          f.maintien_soir ? "Maintenu jusqu'à demain : volets déjà fermés au coucher du soleil" : "",
           "Fermeture avancée au coucher du soleil",
           f.plage_ouverte ? `Ouverture garantie ${f.plage_ouverte}${f.dans_plage_ouverte ? " (en cours)" : ""}`
             : measured ? "Ouverture garantie désactivée" : "",
@@ -1106,6 +1112,13 @@ class CoverManagerPanel extends HTMLElement {
           f.changement_prevu ? `Changement à ${this._time(f.changement_prevu)} si l'ensoleillement se maintient` : "",
         ],
       );
+    } else if (fmax == null) {
+      thermal = tile("mdi:thermometer-alert", "amber", THERMAL, "Prévision du jour indisponible", [
+        pv.probleme ? `Cause : ${pv.probleme}` : "Prévision du jour pas encore lue",
+        "Nouvel essai chaque minute",
+        "Pas de journée chaude tant qu'elle manque",
+        coldLine(),
+      ]);
     } else if (heatOn && (c.journee_chaude || (!c.evaluee && fmax >= c.seuil))) {
       const hot = c.journee_chaude && c.facade_ensoleillee;
       thermal = tile(
@@ -1124,7 +1137,7 @@ class CoverManagerPanel extends HTMLElement {
       thermal = tile("mdi:thermometer", "grey", THERMAL, "Journée normale", [
         `Max prévu ${fmax} °C`,
         heatOn ? `Pas chaude : sous le seuil de ${c.seuil} °C` : "Journée chaude désactivée",
-        coldOn ? `Pas froide : au-dessus du seuil de ${f.seuil} °C` : "Journée froide (bêta) désactivée",
+        coldLine(),
       ], "dim");
     }
     return `<div class="why">${schedule}${daynight}${thermal}</div>`;

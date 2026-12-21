@@ -21,6 +21,7 @@ from .const import (
     COLD_HYSTERESIS,
     COLD_MIN_ELEVATION,
     COLD_SUN_DELAY,
+    COLD_TEMP_DELAY,
     DATA_CENTRAL,
     DEFAULTS,
     DOMAIN,
@@ -92,8 +93,9 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # Ils évitent de basculer jour/nuit ou chaleur au moindre bruit de capteur.
         self._day: bool | None = None
         self._heat = False
-        # Journée froide (bêta) et ensoleillement confirmé de la façade.
-        self._cold = False
+        # Journée froide (bêta), d'après la température actuelle (None : pas
+        # encore évaluée), et ensoleillement confirmé de la façade.
+        self._cold: bool | None = None
         self._cold_sunny: bool | None = None
         self._since: dict[str, datetime] = {}  # Début des périodes de condition soutenue.
         self._applied: dict[str, int] = {}  # Dernière cible demandée à chaque volet.
@@ -344,8 +346,8 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         found: dict[str, dict] = {}
         for offset in (0, 1):
             day = now + timedelta(days=offset)
-            # La prévision froide ne vaut que pour aujourd'hui.
-            w = self._window(day, cold=self._cold and offset == 0)
+            # Le mode froid, tiré de la température actuelle, ne vaut que pour aujourd'hui.
+            w = self._window(day, cold=bool(self._cold) and offset == 0)
             opening = datetime.combine(day.date(), w["open"], tzinfo=now.tzinfo)
             closing = datetime.combine(day.date(), w["close"], tzinfo=now.tzinfo)
             if opening >= closing:
@@ -381,16 +383,10 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         o = self.opts
         now = dt_util.now()
         lux_sensor = o.get(CONF_LUX_SENSOR)
-        # Journée froide : évaluée avant la plage horaire, qu'elle peut raccourcir.
         fmax = self._forecast_max
-        cold_threshold = o.get(CONF_COLD_THRESHOLD) if o.get(CONF_COLD_ENABLED) else None
-        if fmax is None or cold_threshold is None:
-            self._cold = False
-        elif self._cold:
-            self._cold = fmax <= cold_threshold + COLD_HYSTERESIS
-        else:
-            self._cold = fmax <= cold_threshold
-        window = self._window(now, cold=self._cold)
+        # Journée froide : évaluée avant la plage horaire, qu'elle peut raccourcir.
+        cold_diag = self._update_cold(now)
+        window = self._window(now, cold=bool(self._cold))
         open_t, close_t = window["open"], window["close"]
         sun_note = (", lever du soleil" if window["sun_open"] else "") + (
             ", coucher du soleil" if window["sun_close"] else ""
@@ -420,10 +416,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 "max_prevu": fmax,
                 "probleme": self._sensor_problems.get(o.get(CONF_WEATHER) or ""),
             },
-            "froid": {
-                "max_prevu": fmax, "seuil": o[CONF_COLD_THRESHOLD], "journee_froide": self._cold,
-                "active": bool(o.get(CONF_COLD_ENABLED)),
-            },
+            "froid": cold_diag,
         }
 
         # La lumière confirme les transitions jour/nuit après le délai configuré.
@@ -556,7 +549,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 self.entry.title, fmax, o[CONF_HEAT_THRESHOLD], sun is not None,
             )
         if self._cold:
-            return self._evaluate_cold(sun, fmax, now)
+            return self._evaluate_cold(sun, now)
         self._cold_sunny = None
         self._since.pop("cold_sun", None)
         # Aucun déclenchement thermique : les volets suivent la règle normale du jour.
@@ -586,7 +579,86 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         inside = start is not None and end is not None and start <= now.time() < end
         return start, end, inside
 
-    def _evaluate_cold(self, sun, fmax: float, now: datetime) -> tuple[int, str, str]:
+    def _current_temperature(self) -> tuple[float | None, str | None]:
+        """Température extérieure actuelle et sa source (``sonde`` ou ``meteo``).
+
+        La sonde extérieure, si elle est configurée, est prioritaire. Absente,
+        indisponible ou invalide, la température actuelle de l'entité météo
+        prend le relais.
+        """
+        o = self.opts
+        value = self._float(o.get(CONF_OUTDOOR_TEMP))
+        if value is not None:
+            return value, "sonde"
+        weather = o.get(CONF_WEATHER)
+        st = self.hass.states.get(weather) if weather else None
+        if st is None or st.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            return None, None
+        try:
+            value = float(st.attributes.get("temperature"))
+        except (TypeError, ValueError):
+            return None, None
+        return (value, "meteo") if isfinite(value) else (None, None)
+
+    def _update_cold(self, now: datetime) -> dict:
+        """Met à jour le mode froid d'après la température actuelle.
+
+        Entrée à la température seuil ou en dessous, sortie au-dessus du seuil
+        plus l'hystérésis. Un changement doit se maintenir ``COLD_TEMP_DELAY``
+        minutes, sauf à la première évaluation, adoptée directement. Une mesure
+        manquante ne change rien. Une fois les volets fermés au coucher du
+        soleil, le mode froid est maintenu jusqu'au lendemain : un redoux du
+        soir ne les rouvre pas. Retourne les détails pour le diagnostic.
+        """
+        o = self.opts
+        # L'entité météo est obligatoire, comme pour la journée chaude : elle
+        # fournit l'état du ciel, et la température si la sonde fait défaut.
+        enabled = bool(o.get(CONF_COLD_ENABLED)) and bool(o.get(CONF_WEATHER))
+        threshold = o[CONF_COLD_THRESHOLD]
+        temp, source = self._current_temperature() if enabled else (None, None)
+        held = False
+        if not enabled:
+            self._cold = False
+            self._since.pop("cold_temp", None)
+        elif temp is None:
+            # Ni confirmation ni changement sans mesure.
+            self._since.pop("cold_temp", None)
+        else:
+            limit = threshold + COLD_HYSTERESIS if self._cold else threshold
+            wanted = temp <= limit
+            if self._cold is None:
+                self._cold = wanted
+            elif wanted == self._cold:
+                self._since.pop("cold_temp", None)
+            elif not wanted and self._after_cold_close(now):
+                held = True
+                self._since.pop("cold_temp", None)
+            elif self._sustained("cold_temp", True, COLD_TEMP_DELAY, now):
+                self._cold = wanted
+                self._since.pop("cold_temp", None)
+                _LOGGER.debug(
+                    "%s : %s du mode froid (température %s °C, seuil %s °C)",
+                    self.entry.title, "entrée" if wanted else "sortie", temp, threshold,
+                )
+        pending = self._since.get("cold_temp")
+        return {
+            "temperature": temp, "source": source, "sonde": o.get(CONF_OUTDOOR_TEMP),
+            "seuil": threshold,
+            "seuil_sortie": threshold + COLD_HYSTERESIS,
+            "journee_froide": bool(self._cold), "active": bool(o.get(CONF_COLD_ENABLED)),
+            "maintien_soir": held,
+            "changement_temperature": (
+                None if pending is None
+                else (pending + timedelta(minutes=COLD_TEMP_DELAY)).isoformat()
+            ),
+        }
+
+    def _after_cold_close(self, now: datetime) -> bool:
+        """Vrai après la fermeture avancée au coucher du soleil d'une journée froide."""
+        window = self._window(now, cold=True)
+        return window["cold_close"] and now.time() >= window["close"]
+
+    def _evaluate_cold(self, sun, now: datetime) -> tuple[int, str, str]:
         """Journée froide (bêta) : profiter du soleil, sinon fermer.
 
         Soleil sur la façade et ciel dégagé : ouverture complète pour les
@@ -630,12 +702,15 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 else (pending + timedelta(minutes=COLD_SUN_DELAY)).isoformat()
             ),
         )
+        temp = self._diag["froid"].get("temperature")
         _LOGGER.debug(
-            "%s : journée froide (max %s °C), météo=%s, azimut=%s°, élévation=%s°, "
+            "%s : mode froid (température %s °C), météo=%s, azimut=%s°, élévation=%s°, "
             "dans l'axe=%s, ensoleillé mesuré=%s, retenu=%s",
-            self.entry.title, fmax, condition, az, el, facing, sunny, self._cold_sunny,
+            self.entry.title, temp, condition, az, el, facing, sunny, self._cold_sunny,
         )
-        head = f"journée froide prévue (max {fmax:.0f} °C)"
+        head = "froid (" + (
+            f"{temp:.0f} °C" if temp is not None else "température indisponible"
+        ) + ")"
         if self._cold_sunny:
             return 100, RULE_COLD_SUN, f"{head}, soleil sur la façade : apports solaires"
         if in_open:
