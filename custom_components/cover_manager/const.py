@@ -90,6 +90,9 @@ COLD_SUN_DELAY = 15  # minutes
 
 # Les prévisions changent lentement : inutile d'interroger le service chaque minute.
 FORECAST_REFRESH = 30  # minutes entre deux lectures des prévisions
+# Après un échec (entité météo pas encore chargée au démarrage, service en
+# erreur…), un nouvel essai rapide évite de rester sans prévision une demi-heure.
+FORECAST_RETRY = 1  # minutes
 
 # Identifiants stables des règles exposées par le capteur "Règle active".
 RULE_PAUSED = "paused"

@@ -136,6 +136,24 @@ class HeatAnticipationTests(unittest.IsolatedAsyncioTestCase):
             data = await self.update()
         self.assertEqual((data["rule"], data["forecast_max"]), (RULE_HEAT, 32))
 
+    async def test_failed_first_read_is_retried_next_minute(self):
+        # Au redémarrage, l'entité météo n'est pas encore chargée.
+        self.forecast = HomeAssistantError("did not match any entities")
+        with self.assertLogs("custom_components.cover_manager.coordinator", "WARNING"):
+            data = await self.update()
+        self.assertEqual((data["rule"], data["forecast_max"]), (RULE_DAY, None))
+        self.assertIn("did not match", data["details"]["prevision"]["probleme"])
+        self.forecast = [{"datetime": self.now.replace(hour=12).isoformat(), "temperature": 32}]
+        self.now += timedelta(minutes=1)
+        data = await self.update()
+        self.assertEqual(len(self.forecast_calls()), 2)
+        self.assertEqual((data["rule"], data["forecast_max"]), (RULE_HEAT, 32))
+        self.assertIsNone(data["details"]["prevision"]["probleme"])
+        # Une fois la prévision lue, le rythme normal de 30 min reprend.
+        self.now += timedelta(minutes=1)
+        await self.update()
+        self.assertEqual(len(self.forecast_calls()), 2)
+
     async def test_forecast_without_today_is_ignored(self):
         self.forecast = self.forecast[1:]
         with self.assertLogs("custom_components.cover_manager.coordinator", "WARNING"):

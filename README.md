@@ -52,7 +52,7 @@ Simple Cover Manager est une intégration personnalisée [Home Assistant](https:
 Simple Cover Manager ajoute une page **Gestion des volets** (`/cover-manager`), réservée aux administrateurs. Elle permet de :
 
 - voir pour chaque groupe la règle active, la position cible, la raison de la décision et depuis quand elle s'applique, ainsi que les ouvertures qui bloquent une fermeture ;
-- comprendre la décision grâce à trois indicateurs : la **plage horaire du jour** (heures effectives, ajustées au lever et au coucher du soleil le cas échéant), l'état **jour / nuit** (luminosité mesurée comparée aux seuils et changement en cours de confirmation, avec son heure prévue) la **protection chaleur** (maximum prévu comparé au seuil, position du soleil par rapport à la façade) et, si le mode est activé, la **journée froide** (maximum prévu, ciel dégagé ou non, soleil sur la façade, plage d'ouverture garantie, changement d'ensoleillement en cours de confirmation) ;
+- comprendre la décision grâce à trois indicateurs : la **plage horaire du jour** (heures effectives, ajustées au lever et au coucher du soleil le cas échéant), l'état **jour / nuit** (luminosité mesurée comparée aux seuils et changement en cours de confirmation, avec son heure prévue) et **chaleur / froid**, qui indique si la journée est chaude, froide ou normale et pourquoi : maximum prévu comparé aux deux seuils, mode désactivé, ou prévision indisponible avec sa cause. Une journée chaude détaille la position du soleil par rapport à la façade ; une journée froide, le ciel dégagé ou non, le soleil sur la façade, la plage d'ouverture garantie et le changement d'ensoleillement en cours de confirmation ;
 - voir pour chaque volet sa position et sa situation par rapport à la cible : à la cible, ordre envoyé, en mouvement, déplacé à la main, fermeture bloquée, indisponible, position non gérée… Survolez l'étiquette pour une explication ;
 - mettre l'automatisme en pause ou le réactiver ;
 - **Réappliquer** : oublier les cibles mémorisées et renvoyer la cible courante, y compris aux volets déplacés à la main ;
@@ -250,7 +250,7 @@ Attendre que la température extérieure mesurée atteigne un seuil revient souv
 
 - Le soleil est considéré sur la façade lorsque son azimut est dans la plage configurée et que son élévation atteint le minimum. Lorsqu'il quitte la façade, les volets reviennent à `100 %`.
 - Une journée reste considérée chaude jusqu'à ce que la prévision descende sous le seuil moins `2 °C` : une légère révision à la baisse ne rouvre pas les volets.
-- Les prévisions sont relues au plus toutes les 30 minutes ; en cas d'échec, la dernière valeur du jour est conservée. La prévision de la veille n'est jamais réutilisée.
+- Les prévisions sont relues au plus toutes les 30 minutes ; en cas d'échec, la dernière valeur du jour est conservée et la lecture est retentée chaque minute. Après un redémarrage, la prévision est donc disponible dès que l'entité météo est chargée. La prévision de la veille n'est jamais réutilisée.
 - Seule l'entrée de prévision datée d'aujourd'hui est utilisée. Si le fournisseur n'en propose pas, la règle chaleur ne s'applique pas et un avertissement est journalisé.
 - Sans entité météo configurée, ou si l'interrupteur **Journée chaude** est désactivé, la règle chaleur ne s'applique pas.
 

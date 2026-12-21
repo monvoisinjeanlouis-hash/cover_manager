@@ -1014,7 +1014,7 @@ class CoverManagerPanel extends HTMLElement {
     return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString("fr-FR")} ${time}`;
   }
 
-  // Les trois facteurs de décision : plage horaire, jour/nuit, chaleur.
+  // Les trois facteurs de décision : plage horaire, jour/nuit, chaleur ou froid.
   _why(d, options) {
     if (!d.plage_horaire) {
       return `<div class="why"><div class="fact dim">
@@ -1062,55 +1062,68 @@ class CoverManagerPanel extends HTMLElement {
       d.jour ? "mdi:white-balance-sunny" : "mdi:weather-night", d.jour ? "amber" : "indigo", "Jour / nuit", state, lines,
     );
 
-    // --- Chaleur
-    const c = d.chaleur;
-    let heat;
-    if (!c) {
-      heat = tile("mdi:thermometer", "grey", "Protection chaleur", "Non évaluée", ["Seulement en période de jour"], "dim");
-    } else if (c.active === false) {
-      heat = tile("mdi:thermometer-off", "grey", "Protection chaleur", "Désactivée", ["Interrupteur Journée chaude désactivé"], "dim");
-    } else if (c.max_prevu == null) {
-      heat = tile("mdi:thermometer", "grey", "Protection chaleur", "Inactive", [
-        options.weather_entity ? "Aucune prévision du jour disponible" : "Aucune entité météo configurée",
-      ], "dim");
-    } else {
-      const facing = c.azimut != null;
-      const hot = c.journee_chaude && c.facade_ensoleillee;
-      heat = tile(
-        "mdi:thermometer", hot ? "red" : c.journee_chaude ? "amber" : "grey", "Protection chaleur",
-        c.journee_chaude ? (c.facade_ensoleillee ? "Active : soleil sur la façade" : "Journée chaude, façade à l'ombre") : "Pas de journée chaude",
+    // --- Chaleur / froid : une seule tuile, qui dit laquelle s'applique ou pourquoi aucune.
+    const c = d.chaleur || {};
+    const f = d.froid || {};
+    const pv = d.prevision || {};
+    const fmax = pv.max_prevu ?? c.max_prevu ?? f.max_prevu;
+    const heatOn = c.active !== false;
+    const coldOn = !!f.active;
+    const sunLine = (x) => x.azimut != null
+      ? `Soleil : azimut ${x.azimut}° (façade ${x.azimut_min}–${x.azimut_max}°), élévation ${x.elevation}° (min ${x.elevation_min}°)`
+      : "";
+    const THERMAL = "Chaleur / froid";
+    let thermal;
+    if (!heatOn && !coldOn) {
+      thermal = tile("mdi:thermometer-off", "grey", THERMAL, "Désactivées",
+        ["Interrupteurs Journée chaude et Journée froide désactivés"], "dim");
+    } else if (!(pv.entite ?? options.weather_entity)) {
+      thermal = tile("mdi:thermometer-off", "grey", THERMAL, "Inactives",
+        ["Aucune entité météo configurée : la température maximale prévue est nécessaire"], "dim");
+    } else if (fmax == null) {
+      thermal = tile("mdi:thermometer-alert", "amber", THERMAL, "Prévision du jour indisponible", [
+        pv.probleme ? `Cause : ${pv.probleme}` : "Prévision du jour pas encore lue",
+        "Nouvel essai chaque minute",
+        "Ni journée chaude ni journée froide tant qu'elle manque",
+      ]);
+    } else if (f.journee_froide) {
+      const measured = f.meteo !== undefined;
+      thermal = tile(
+        "mdi:snowflake", f.facade_ensoleillee ? "amber" : "blue", `${THERMAL} (froid bêta)`,
+        !measured ? "Journée froide (évaluée de jour)"
+          : f.facade_ensoleillee ? "Journée froide : soleil sur la façade, ouvert"
+          : f.dans_plage_ouverte ? "Journée froide : plage garantie, ouvert" : "Journée froide : pas de soleil, fermé",
         [
-          `Max prévu ${c.max_prevu} °C (seuil ${c.seuil} °C)`,
-          facing ? `Soleil : azimut ${c.azimut}° (façade ${c.azimut_min}–${c.azimut_max}°), élévation ${c.elevation}° (min ${c.elevation_min}°)` : "",
-          facing ? `Sur la façade : ${yes(c.facade_ensoleillee)}` : "",
+          `Max prévu ${fmax} °C (seuil froid ${f.seuil} °C)`,
+          "Fermeture avancée au coucher du soleil",
+          f.plage_ouverte ? `Ouverture garantie ${f.plage_ouverte}${f.dans_plage_ouverte ? " (en cours)" : ""}` : "",
+          measured ? `Météo : ${f.meteo ?? "inconnue"} (ciel dégagé : ${yes(f.ciel_degage)})` : "",
+          measured ? sunLine(f) : "",
+          f.changement_prevu ? `Changement à ${this._time(f.changement_prevu)} si l'ensoleillement se maintient` : "",
+        ],
+      );
+    } else if (heatOn && (c.journee_chaude || (!c.evaluee && fmax >= c.seuil))) {
+      const hot = c.journee_chaude && c.facade_ensoleillee;
+      thermal = tile(
+        "mdi:thermometer-high", hot ? "red" : "amber", THERMAL,
+        !c.evaluee ? "Journée chaude prévue"
+          : hot ? "Journée chaude : soleil sur la façade" : "Journée chaude : façade à l'ombre",
+        [
+          `Max prévu ${fmax} °C (seuil chaud ${c.seuil} °C)`,
+          !c.evaluee ? "Appliquée en période de jour seulement" : "",
+          sunLine(c),
+          c.azimut != null ? `Sur la façade : ${yes(c.facade_ensoleillee)}` : "",
         ],
         hot ? "hot" : "",
       );
+    } else {
+      thermal = tile("mdi:thermometer", "grey", THERMAL, "Journée normale", [
+        `Max prévu ${fmax} °C`,
+        heatOn ? `Pas chaude : sous le seuil de ${c.seuil} °C` : "Journée chaude désactivée",
+        coldOn ? `Pas froide : au-dessus du seuil de ${f.seuil} °C` : "Journée froide (bêta) désactivée",
+      ], "dim");
     }
-    // --- Froid (bêta)
-    const f = d.froid;
-    let cold = "";
-    if (f && f.max_prevu != null) {
-      const active = f.journee_froide;
-      const measured = f.meteo !== undefined;
-      cold = tile(
-        "mdi:snowflake", active ? (f.facade_ensoleillee ? "amber" : "blue") : "grey", "Journée froide (bêta)",
-        !active ? "Pas de journée froide"
-          : !measured ? "Active (évaluée de jour)"
-          : f.facade_ensoleillee ? "Soleil sur la façade : ouvert"
-          : f.dans_plage_ouverte ? "Plage d'ouverture garantie : ouvert" : "Pas de soleil : fermé",
-        [
-          `Max prévu ${f.max_prevu} °C (seuil ${f.seuil} °C)`,
-          active ? "Fermeture avancée au coucher du soleil" : "",
-          f.plage_ouverte ? `Ouverture garantie ${f.plage_ouverte}${f.dans_plage_ouverte ? " (en cours)" : ""}` : "",
-          measured ? `Météo : ${f.meteo ?? "inconnue"} (ciel dégagé : ${yes(f.ciel_degage)})` : "",
-          measured && f.azimut != null ? `Soleil : azimut ${f.azimut}° (façade ${f.azimut_min}–${f.azimut_max}°), élévation ${f.elevation}° (min ${f.elevation_min}°)` : "",
-          f.changement_prevu ? `Changement à ${this._time(f.changement_prevu)} si l'ensoleillement se maintient` : "",
-        ],
-        active ? "" : "dim",
-      );
-    }
-    return `<div class="why">${schedule}${daynight}${heat}${cold}</div>`;
+    return `<div class="why">${schedule}${daynight}${thermal}</div>`;
   }
 
   _renderMessage() {

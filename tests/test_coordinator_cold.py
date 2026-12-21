@@ -181,7 +181,8 @@ class ColdDayTests(unittest.TestCase):
         self.coordinator.opts[CONF_COLD_ENABLED] = False
         self.weather.state = "cloudy"
         self.assertEqual(self.evaluate(), (100, RULE_DAY))
-        self.assertIsNone(self.coordinator._diag["froid"])
+        self.assertFalse(self.coordinator._diag["froid"]["active"])
+        self.assertFalse(self.coordinator._diag["froid"]["journee_froide"])
 
     def test_no_forecast_disables_cold_mode(self):
         self.coordinator._forecast_max = None

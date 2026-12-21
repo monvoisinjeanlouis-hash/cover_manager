@@ -25,6 +25,7 @@ from .const import (
     DEFAULTS,
     DOMAIN,
     FORECAST_REFRESH,
+    FORECAST_RETRY,
     HEAT_HYSTERESIS,
     INHERITABLE_SECTIONS,
     SUNNY_CONDITIONS,
@@ -230,6 +231,8 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
         Le résultat est mis en cache : ``_evaluate`` reste synchrone, et une
         prévision momentanément illisible conserve la dernière valeur du jour.
+        Après un échec, la lecture est retentée dès la minute suivante : au
+        redémarrage, l'entité météo peut ne pas encore être chargée.
         """
         weather = self.opts.get(CONF_WEATHER)
         today = now.date()
@@ -240,9 +243,8 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             self._forecast_fetched = None
         if not weather:
             return
-        if self._forecast_fetched and now - self._forecast_fetched < timedelta(
-            minutes=FORECAST_REFRESH
-        ):
+        refresh = FORECAST_RETRY if weather in self._sensor_problems else FORECAST_REFRESH
+        if self._forecast_fetched and now - self._forecast_fetched < timedelta(minutes=refresh):
             return
         self._forecast_fetched = now
         try:
@@ -406,9 +408,21 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 "fermeture_froid": window["cold_close"],
             },
             "luminosite": None,
-            "chaleur": None,
-            "froid": None if cold_threshold is None else {
-                "max_prevu": fmax, "seuil": cold_threshold, "journee_froide": self._cold,
+            # Complété de jour seulement : la nuit, la chaleur n'est pas évaluée.
+            "chaleur": {
+                "max_prevu": fmax, "seuil": o[CONF_HEAT_THRESHOLD], "journee_chaude": False,
+                "active": o.get(CONF_HEAT_ENABLED, True), "evaluee": False,
+            },
+            # Prévision du jour et cause de son absence, pour expliquer pourquoi
+            # ni la journée chaude ni la journée froide ne s'appliquent.
+            "prevision": {
+                "entite": o.get(CONF_WEATHER),
+                "max_prevu": fmax,
+                "probleme": self._sensor_problems.get(o.get(CONF_WEATHER) or ""),
+            },
+            "froid": {
+                "max_prevu": fmax, "seuil": o[CONF_COLD_THRESHOLD], "journee_froide": self._cold,
+                "active": bool(o.get(CONF_COLD_ENABLED)),
             },
         }
 
@@ -510,10 +524,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         else:
             self._heat = fmax >= o[CONF_HEAT_THRESHOLD]
         sun = self.hass.states.get("sun.sun")
-        self._diag["chaleur"] = {
-            "max_prevu": fmax, "seuil": o[CONF_HEAT_THRESHOLD], "journee_chaude": self._heat,
-            "active": heat_enabled,
-        }
+        self._diag["chaleur"].update(journee_chaude=self._heat, evaluee=True)
         if self._heat and sun is not None:
             az, el, facing = self._sun_on_facade(sun)
             lo, hi = o[CONF_AZIMUTH_MIN], o[CONF_AZIMUTH_MAX]
