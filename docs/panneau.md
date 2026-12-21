@@ -1,0 +1,104 @@
+# Panneau de gestion
+
+Simple Cover Manager ajoute une page **Gestion des volets** (`/cover-manager`), réservée aux administrateurs. On y suit l'état de chaque groupe et on y modifie tous les réglages, sans passer par le formulaire natif de Home Assistant.
+
+![Panneau de gestion](screenshots/panneau-chaleur.png)
+
+L'en-tête résume le nombre de groupes et de volets, et indique si tous les automatismes sont actifs. Les onglets donnent accès à la **Configuration commune**, à chaque groupe et à la création d'un **Nouveau groupe**.
+
+## État d'un groupe
+
+L'onglet d'un groupe commence par son état en direct :
+
+- la **règle active** et la **position cible**, avec la raison de la décision et depuis quand elle s'applique ;
+- l'interrupteur **Automatisme**, pour mettre le groupe en pause ou le réactiver ;
+- le bouton **Réappliquer**, qui oublie les cibles mémorisées et renvoie la cible courante à tous les volets, y compris ceux déplacés à la main ;
+- un bandeau rouge si une porte ou une fenêtre ouverte [bloque une fermeture](ouvertures.md).
+
+### Les trois tuiles de décision
+
+| Tuile | Ce qu'elle indique |
+| --- | --- |
+| **Plage horaire aujourd'hui** | Heures effectives d'ouverture et de fermeture, et leur origine : heure configurée, lever ou coucher du soleil, fermeture avancée par le mode froid. |
+| **Jour / nuit** | État retenu, luminosité mesurée comparée aux seuils, et changement en cours de confirmation avec son heure prévue. |
+| **Chaleur / froid** | Journée chaude, froide ou normale, et pourquoi : maximum prévu et température actuelle comparés aux seuils, position du soleil par rapport à la façade, état du ciel, plage d'ouverture garantie, changement en attente. Elle signale aussi une entité météo manquante ou une prévision indisponible, avec sa cause. |
+
+Une confirmation lumineuse en cours annonce le prochain passage jour / nuit :
+
+![Passage au jour en cours de confirmation](screenshots/jour-nuit-confirmation.png)
+
+En mode froid, la tuile détaille la température lue (et sa source : sonde ou météo), les seuils d'entrée et de sortie, et le changement en attente :
+
+![Mode froid : fin annoncée](screenshots/statut-fin-froid.png)
+
+### Situation de chaque volet
+
+Chaque volet du groupe affiche sa position et sa situation par rapport à la cible. Survolez l'étiquette pour une explication.
+
+| Étiquette | Signification |
+| --- | --- |
+| À la cible | Le volet est à la position demandée. |
+| Ordre envoyé | La cible vient d'être envoyée ; le volet devrait se déplacer. |
+| En mouvement | Le volet est en train de s'ouvrir ou de se fermer. |
+| Déplacé à la main | La cible a été envoyée, puis le volet a été déplacé : la position manuelle est respectée jusqu'au prochain changement de règle. **Réappliquer** renvoie la cible. |
+| Fermeture bloquée | Une porte ou une fenêtre configurée est ouverte. |
+| Indisponible | Le volet est absent ou indisponible. |
+| Aucun ordre | Automatisme en pause ou en attente. |
+| Position non gérée | Le volet ne sait que s'ouvrir ou se fermer ; une position partielle ne peut pas lui être envoyée. |
+| Non vérifiable | Le volet ne fournit pas sa position ; une position partielle ne peut pas être vérifiée. |
+| En attente | La cible sera envoyée à la prochaine évaluation. |
+
+Sous la liste, un sélecteur permet d'ajouter un volet au groupe ; la croix d'un volet le retire. Un volet déjà piloté par un autre groupe est signalé.
+
+## Modifier un groupe
+
+Sous l'état, le formulaire reprend toutes les options du groupe, par section : **Général** (nom), **Horaires**, **Jour et nuit**, **Météo et soleil**, **Orientation de la façade** et **Sécurité**. La barre en bas de page enregistre ou annule les modifications.
+
+Dans **Jour et nuit**, choisissez une méthode : seuls ses réglages sont affichés. Dans **Météo et soleil**, les blocs **Journée chaude** et **Journée froide (bêta)** ont chacun un interrupteur dans leur en-tête ; un bloc désactivé garde ses réglages, grisés.
+
+Toutes les options sont décrites dans [Options](options.md).
+
+## Créer et supprimer un groupe
+
+- **Nouveau groupe** : nom, volets et options dans un seul formulaire, pré-rempli avec les valeurs par défaut. Un nouveau groupe hérite par défaut des trois sections de la configuration commune.
+- **Supprimer le groupe**, en bas du formulaire, après confirmation. Son interrupteur et son capteur sont supprimés avec lui. Supprimer le dernier groupe retire aussi la page.
+- Un groupe qui n'a pas pu se charger est signalé par une pastille rouge dans son onglet. Il peut être corrigé ou supprimé ; il est rechargé à l'enregistrement.
+
+## Configuration commune
+
+Lorsque plusieurs groupes partagent les mêmes réglages, l'onglet **Configuration commune** permet de les définir une seule fois. Il liste aussi les groupes qui héritent de chaque section.
+
+![Configuration commune](screenshots/configuration-commune.png)
+
+Trois sections peuvent être héritées :
+
+| Section | Réglages hérités |
+| --- | --- |
+| Horaires | Heures d'ouverture et de fermeture, horaires du week-end |
+| Jour et nuit | Méthode (horaires seuls, soleil ou capteur) et tous ses réglages |
+| Météo et soleil | Entité météo, journée chaude (activation, seuil, position, élévation minimale), journée froide (activation, seuil, sonde extérieure, plage d'ouverture garantie) |
+
+Dans chaque groupe, ces sections portent un sélecteur **Commune / Propre au groupe** :
+
+![Section héritée de la configuration commune](screenshots/heritage-groupe.png)
+
+- **Commune** : le groupe applique les valeurs communes, affichées en lecture seule. Modifier la configuration commune recharge automatiquement les groupes qui en héritent.
+- **Propre au groupe** : le groupe garde ses propres valeurs. En passant de **Commune** à **Propre au groupe**, le formulaire est pré-rempli avec les valeurs communes.
+
+L'héritage porte sur la section entière : une option facultative absente de la configuration commune (horaires du week-end, capteur de luminosité, entité météo, sonde extérieure) ne s'applique pas non plus au groupe qui en hérite. Les réglages propres au groupe sont conservés pendant l'héritage et réapparaissent si la section redevient personnalisée.
+
+Le nom du groupe, ses volets, l'**orientation de la façade** et les **capteurs d'ouverture** ne sont jamais hérités.
+
+Les groupes créés avant la configuration commune gardent leurs propres réglages jusqu'à ce que vous choisissiez **Commune**. La configuration commune est conservée après un redémarrage ; tant qu'elle n'a pas été modifiée, elle contient les valeurs par défaut.
+
+## Raccourci dans le menu
+
+Le bouton rond en haut à droite de la page ajoute ou retire l'entrée **Volets** du menu latéral de Home Assistant. Ce réglage est commun à tous les groupes et conservé après un redémarrage ; le raccourci est affiché par défaut. Sans raccourci, la page reste accessible depuis la fiche de l'appareil (bouton **Visiter**) ou à l'adresse `/cover-manager`.
+
+## Thème sombre
+
+La page suit le thème de Home Assistant ; son illustration passe en mode nuit après le coucher du soleil.
+
+![Thème sombre](screenshots/theme-sombre.png)
+
+> Après une mise à jour de l'intégration, rechargez la page du navigateur si l'ancienne version du panneau reste affichée.

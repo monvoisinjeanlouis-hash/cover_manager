@@ -1,3 +1,6 @@
 .DS_Store
 __pycache__/
 *.py[cod]
+
+# Icônes MDI téléchargées pour les captures d’écran
+tools/screenshots/mdi.js

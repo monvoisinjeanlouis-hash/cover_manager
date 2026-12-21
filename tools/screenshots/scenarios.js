@@ -1,0 +1,322 @@
+// Scénarios de captures d'écran : un Home Assistant simulé par scénario.
+
+const DEFAULTS = {
+  open_time: "08:00:00", close_time: "20:00:00", lux_open: 500, lux_close: 200, lux_delay: 10,
+  sun_mode: false, sunrise_offset: 0, sunset_offset: 0, heat_threshold: 28, heat_position: 30,
+  azimuth_min: 90, azimuth_max: 270, min_elevation: 15, heat_enabled: true, cold_enabled: false,
+  cold_threshold: 6, cold_open_enabled: true, cold_open_start: "11:00:00", cold_open_end: "15:00:00",
+};
+const CENTRAL = {
+  ...DEFAULTS, open_time: "07:30:00", close_time: "21:30:00", weather_entity: "weather.maison",
+  lux_sensor: "sensor.luminosite_exterieure", cold_enabled: true,
+  outdoor_temp_sensor: "sensor.temperature_exterieure",
+};
+
+const COVERS = {
+  "cover.baie_sejour": "Baie vitrée séjour",
+  "cover.fenetre_salon": "Fenêtre salon",
+  "cover.porte_fenetre_cuisine": "Porte-fenêtre cuisine",
+  "cover.chambre_parents": "Chambre parents",
+  "cover.chambre_enfants": "Chambre enfants",
+  "cover.bureau": "Bureau",
+  "cover.veranda": "Store véranda",
+};
+
+const GROUPS = [
+  { id: "sejour", title: "Séjour (sud)", covers: ["cover.baie_sejour", "cover.fenetre_salon", "cover.porte_fenetre_cuisine"],
+    own: { azimuth_min: 100, azimuth_max: 260, window_sensors: ["binary_sensor.porte_fenetre_cuisine"] } },
+  { id: "chambres", title: "Chambres (est)", covers: ["cover.chambre_parents", "cover.chambre_enfants"],
+    own: { azimuth_min: 10, azimuth_max: 170 } },
+  { id: "bureau", title: "Bureau (nord)", covers: ["cover.bureau"], own: { azimuth_min: 280, azimuth_max: 80 } },
+];
+const slug = (id) => id;
+
+// Construit l'objet hass : entrées, capteurs « Règle active », volets, météo.
+function makeHass({ rules, covers = {}, extra = {}, sunUp = true, inherit = true }) {
+  const states = {};
+  const entities = {};
+  const devices = {};
+  const st = (entity_id, state, attributes = {}) => {
+    states[entity_id] = { entity_id, state, attributes: { friendly_name: attributes.friendly_name, ...attributes } };
+  };
+  for (const [id, name] of Object.entries(COVERS)) {
+    const pos = covers[id] ?? 100;
+    st(id, typeof pos === "string" ? pos : pos === 0 ? "closed" : "open", {
+      friendly_name: name, current_position: typeof pos === "number" ? pos : 64, supported_features: 15,
+    });
+  }
+  st("sun.sun", sunUp ? "above_horizon" : "below_horizon", { azimuth: 160, elevation: 15 });
+  st("weather.maison", "sunny", { friendly_name: "Maison", temperature: 3 });
+  st("sensor.luminosite_exterieure", "32450", { friendly_name: "Luminosité extérieure", device_class: "illuminance", unit_of_measurement: "lx" });
+  st("sensor.temperature_exterieure", "3.4", { friendly_name: "Température extérieure", device_class: "temperature", unit_of_measurement: "°C" });
+  st("binary_sensor.porte_fenetre_cuisine", "off", { friendly_name: "Porte-fenêtre cuisine (ouverture)" });
+  const entries = GROUPS.map((g) => {
+    const flags = inherit ? { inherit_schedule: true, inherit_daynight: true, inherit_heat: true } : {};
+    const options = { ...DEFAULTS, covers: g.covers, ...g.own, ...flags };
+    const sensor = `sensor.${slug(g.id)}_regle_active`;
+    const sw = `switch.${slug(g.id)}_automatisme_actif`;
+    const rule = rules[g.id] || { state: "day", attributes: {} };
+    st(sensor, rule.state, { friendly_name: `${g.title} Règle active`, ...rule.attributes });
+    st(sw, rule.state === "paused" ? "off" : "on", { friendly_name: `${g.title} Automatisme actif` });
+    devices[`dev_${g.id}`] = { name: g.title };
+    entities[sensor] = { entity_id: sensor, platform: "cover_manager", device_id: `dev_${g.id}` };
+    entities[sw] = { entity_id: sw, platform: "cover_manager", device_id: `dev_${g.id}` };
+    return {
+      entry_id: g.id, title: g.title, state: "loaded", options,
+      effective: { ...options, ...(inherit ? CENTRAL : {}), azimuth_min: options.azimuth_min, azimuth_max: options.azimuth_max },
+      switch_entity: sw, sensor_entity: sensor,
+    };
+  });
+  for (const [id, s] of Object.entries(extra)) states[id] = { entity_id: id, ...s };
+  return {
+    states, entities, devices,
+    callWS: async (msg) => {
+      if (msg.type === "cover_manager/entries") return entries;
+      if (msg.type === "cover_manager/settings") return { show_in_sidebar: true, defaults: DEFAULTS, central: CENTRAL };
+      return {};
+    },
+  };
+}
+
+// Détails d'un capteur « Règle active ».
+const plage = (o = {}) => ({
+  ouverture: "07:30", fermeture: "21:30", week_end: false, dans_la_plage: true,
+  ouverture_soleil: false, fermeture_soleil: false, fermeture_froid: false, ...o,
+});
+const lux = (valeur) => ({
+  capteur: "sensor.luminosite_exterieure", valeur, seuil_ouverture: 500, seuil_fermeture: 200, delai: 10,
+});
+const froidOff = { active: true, journee_froide: false, seuil: 6, seuil_sortie: 8, temperature: 14.5, source: "sonde", sonde: "sensor.temperature_exterieure" };
+const prevision = (max) => ({ entite: "weather.maison", max_prevu: max, probleme: null });
+const volets = (list) => list.map(([entity_id, position, statut, cible = null]) => ({ entity_id, position, statut, cible_memorisee: cible }));
+
+const rule = (state, target, raison, details, extra = {}) => ({
+  state,
+  attributes: {
+    position_cible: target, raison, fermeture_bloquee_par: [], regle_depuis: extra.since,
+    temperature_max_prevue: details.prevision?.max_prevu ?? null,
+    temperature_actuelle: details.froid?.temperature ?? null,
+    details, volets: extra.volets || [], prochains_changements: details.prochains || [],
+    ...extra.attrs,
+  },
+});
+
+// --------------------------------------------------------------- scénarios
+const SUMMER = "2026-07-15T14:20:00+02:00";
+const WINTER = "2026-12-21T10:40:00+01:00";
+
+const hotRules = {
+  sejour: rule("heat", 30, "journée chaude prévue (max 31 °C), soleil sur la façade (az 196°, élév. 52°)", {
+    plage_horaire: plage(), jour: true, luminosite: lux(32450),
+    chaleur: { max_prevu: 31, seuil: 28, journee_chaude: true, active: true, evaluee: true, azimut: 196, elevation: 52, azimut_min: 100, azimut_max: 260, elevation_min: 15, facade_ensoleillee: true },
+    prevision: prevision(31), froid: { ...froidOff, temperature: 27 },
+    prochains: [
+      { type: "fermeture", heure: "2026-07-15T21:30:00+02:00", cible: 0, soleil: false, selon_luminosite: true },
+      { type: "ouverture", heure: "2026-07-16T07:30:00+02:00", cible: 100, soleil: false, selon_luminosite: true },
+    ],
+  }, {
+    since: "2026-07-15T13:05:00+02:00",
+    volets: volets([["cover.baie_sejour", 30, "a_la_cible", 30], ["cover.fenetre_salon", 30, "a_la_cible", 30], ["cover.porte_fenetre_cuisine", 100, "deplace_manuellement", 30]]),
+  }),
+  chambres: rule("day", 100, "plage horaire de jour", {
+    plage_horaire: plage(), jour: true, luminosite: lux(32450),
+    chaleur: { max_prevu: 31, seuil: 28, journee_chaude: true, active: true, evaluee: true, azimut: 196, elevation: 52, azimut_min: 10, azimut_max: 170, elevation_min: 15, facade_ensoleillee: false },
+    prevision: prevision(31), froid: froidOff,
+    prochains: [{ type: "fermeture", heure: "2026-07-15T21:30:00+02:00", cible: 0, soleil: false, selon_luminosite: true }],
+  }, { since: "2026-07-15T12:10:00+02:00" }),
+  bureau: rule("day", 100, "plage horaire de jour", {
+    plage_horaire: plage(), jour: true, luminosite: lux(32450),
+    chaleur: { max_prevu: 31, seuil: 28, journee_chaude: true, active: true, evaluee: true, facade_ensoleillee: false },
+    prevision: prevision(31), froid: froidOff,
+    prochains: [{ type: "fermeture", heure: "2026-07-15T21:30:00+02:00", cible: 0, soleil: false, selon_luminosite: true }],
+  }, { since: "2026-07-15T07:40:00+02:00" }),
+};
+const hotCovers = { "cover.baie_sejour": 30, "cover.fenetre_salon": 30, "cover.porte_fenetre_cuisine": 100 };
+
+const coldDetails = (o = {}) => ({
+  plage_horaire: plage({ fermeture: "17:00", fermeture_soleil: true, fermeture_froid: true }),
+  jour: true, luminosite: lux(18200),
+  chaleur: { max_prevu: 4, seuil: 28, journee_chaude: false, active: true, evaluee: true },
+  prevision: prevision(4),
+  prochains: [
+    { type: "fermeture", heure: "2026-12-21T17:00:00+01:00", cible: 0, soleil: true, selon_luminosite: true },
+    { type: "ouverture", heure: "2026-12-22T07:30:00+01:00", cible: 100, soleil: false, selon_luminosite: true },
+  ],
+  ...o,
+});
+const coldFroid = (o = {}) => ({
+  active: true, journee_froide: true, seuil: 6, seuil_sortie: 8, temperature: 3.4, source: "sonde",
+  sonde: "sensor.temperature_exterieure", maintien_soir: false, changement_temperature: null,
+  meteo: "sunny", ciel_degage: true, elevation_min: 5, plage_ouverte: "11:00–15:00", dans_plage_ouverte: false,
+  changement_prevu: null, ...o,
+});
+const coldRules = {
+  sejour: rule("cold_sun", 100, "froid (3 °C), soleil sur la façade : apports solaires", coldDetails({
+    froid: coldFroid({ azimut: 158, elevation: 15, azimut_min: 100, azimut_max: 260, soleil_mesure: true, facade_ensoleillee: true }),
+  }), { since: "2026-12-21T09:35:00+01:00", volets: volets([["cover.baie_sejour", 100, "a_la_cible", 100], ["cover.fenetre_salon", 100, "a_la_cible", 100], ["cover.porte_fenetre_cuisine", 100, "a_la_cible", 100]]) }),
+  chambres: rule("cold_sun", 100, "froid (3 °C), soleil sur la façade : apports solaires", coldDetails({
+    froid: coldFroid({ azimut: 158, elevation: 15, azimut_min: 10, azimut_max: 170, soleil_mesure: true, facade_ensoleillee: true }),
+  }), { since: "2026-12-21T09:20:00+01:00" }),
+  bureau: rule("cold", 0, "froid (3 °C), façade à l'ombre : volets fermés pour limiter les pertes", coldDetails({
+    froid: coldFroid({ azimut: 158, elevation: 15, azimut_min: 280, azimut_max: 80, soleil_mesure: false, facade_ensoleillee: false }),
+  }), { since: "2026-12-21T07:30:00+01:00", volets: volets([["cover.bureau", 0, "a_la_cible", 0]]) }),
+};
+
+const sectionByTitle = (el, title) => [...el.shadowRoot.querySelectorAll("section.card")]
+  .find((s) => s.querySelector(".ttl")?.textContent.trim().startsWith(title));
+const statusCard = (el) => el.shadowRoot.getElementById("status").closest("section");
+const click = (el, sel) => el.shadowRoot.querySelector(sel).click();
+const tabByText = (el, text) => [...el.shadowRoot.querySelectorAll(".tab")].find((t) => t.textContent.includes(text));
+
+export const SCENARIOS = {
+  "panneau-chaleur": {
+    now: SUMMER, hass: () => makeHass({ rules: hotRules, covers: hotCovers }),
+    act: async (el) => { el.shadowRoot.querySelector(".page").style.minHeight = "0"; },
+    target: (el) => el.shadowRoot.querySelector(".page"), crop: { maxH: 770 },
+  },
+  "statut-chaleur": {
+    now: SUMMER, hass: () => makeHass({ rules: hotRules, covers: hotCovers }), target: statusCard, margin: 12,
+  },
+  "statut-froid-soleil": {
+    now: WINTER, hass: () => makeHass({ rules: coldRules }), target: statusCard, margin: 12,
+  },
+  "statut-froid-ferme": {
+    now: "2026-12-21T09:40:00+01:00",
+    hass: () => makeHass({
+      rules: {
+        ...coldRules,
+        sejour: rule("cold", 0, "froid (3 °C), ciel couvert (cloudy) : volets fermés pour limiter les pertes", coldDetails({
+          froid: coldFroid({ meteo: "cloudy", ciel_degage: false, azimut: 141, elevation: 8, azimut_min: 100, azimut_max: 260, soleil_mesure: false, facade_ensoleillee: false }),
+        }), { since: "2026-12-21T07:30:00+01:00", volets: volets([["cover.baie_sejour", 0, "a_la_cible", 0], ["cover.fenetre_salon", 0, "a_la_cible", 0], ["cover.porte_fenetre_cuisine", 0, "a_la_cible", 0]]) }),
+      },
+      covers: { "cover.baie_sejour": 0, "cover.fenetre_salon": 0, "cover.porte_fenetre_cuisine": 0 },
+    }),
+    target: statusCard, margin: 12,
+  },
+  "statut-fin-froid": {
+    now: "2026-12-21T13:50:00+01:00",
+    hass: () => makeHass({
+      rules: {
+        ...coldRules,
+        sejour: rule("cold_open", 100, "froid (9 °C), plage d'ouverture garantie (11:00–15:00)", coldDetails({
+          froid: coldFroid({ temperature: 8.6, meteo: "cloudy", ciel_degage: false, azimut: 205, elevation: 17, azimut_min: 100, azimut_max: 260,
+            soleil_mesure: false, facade_ensoleillee: false, dans_plage_ouverte: true, changement_temperature: "2026-12-21T14:12:00+01:00" }),
+        }), { since: "2026-12-21T11:00:00+01:00", volets: volets([["cover.baie_sejour", 100, "a_la_cible", 100], ["cover.fenetre_salon", 100, "a_la_cible", 100], ["cover.porte_fenetre_cuisine", 100, "a_la_cible", 100]]) }),
+      },
+    }),
+    target: statusCard, margin: 12,
+  },
+  "fermeture-bloquee": {
+    now: "2026-07-15T22:05:00+02:00",
+    hass: () => makeHass({
+      sunUp: false,
+      rules: {
+        ...hotRules,
+        sejour: rule("night", 0, "hors plage horaire (07:30–21:30)", {
+          plage_horaire: plage({ dans_la_plage: false }), jour: false, luminosite: lux(3),
+          chaleur: { max_prevu: 31, seuil: 28, journee_chaude: false, active: true, evaluee: false }, prevision: prevision(31), froid: froidOff,
+          prochains: [{ type: "ouverture", heure: "2026-07-16T07:30:00+02:00", cible: 100, soleil: false, selon_luminosite: true }],
+        }, {
+          since: "2026-07-15T21:30:00+02:00",
+          attrs: { fermeture_bloquee_par: ["binary_sensor.porte_fenetre_cuisine"] },
+          volets: volets([["cover.baie_sejour", 0, "a_la_cible", 0], ["cover.fenetre_salon", 0, "a_la_cible", 0], ["cover.porte_fenetre_cuisine", 100, "fermeture_bloquee", null]]),
+        }),
+      },
+      covers: { "cover.baie_sejour": 0, "cover.fenetre_salon": 0, "cover.porte_fenetre_cuisine": 100 },
+      extra: { "binary_sensor.porte_fenetre_cuisine": { state: "on", attributes: { friendly_name: "Porte-fenêtre cuisine (ouverture)" } } },
+    }),
+    target: statusCard, margin: 12,
+  },
+  "jour-nuit-confirmation": {
+    now: "2026-12-21T08:04:00+01:00",
+    hass: () => makeHass({
+      rules: {
+        ...coldRules,
+        sejour: rule("night", 0, "en attente de luminosité suffisante", {
+          plage_horaire: plage(), jour: false, luminosite: lux(640),
+          confirmation: { vers: "jour", depuis: "2026-12-21T07:58:00+01:00", echeance: "2026-12-21T08:08:00+01:00" },
+          chaleur: { max_prevu: 9, seuil: 28, journee_chaude: false, active: true, evaluee: false }, prevision: prevision(9),
+          froid: { ...froidOff, temperature: 7.2 },
+          prochains: [
+            { type: "ouverture", heure: "2026-12-21T08:08:00+01:00", cible: 100, soleil: false, selon_luminosite: true },
+            { type: "fermeture", heure: "2026-12-21T21:30:00+01:00", cible: 0, soleil: false, selon_luminosite: true },
+          ],
+        }, { since: "2026-12-20T17:20:00+01:00", volets: volets([["cover.baie_sejour", 0, "a_la_cible", 0], ["cover.fenetre_salon", 0, "a_la_cible", 0], ["cover.porte_fenetre_cuisine", 0, "a_la_cible", 0]]) }),
+      },
+      covers: { "cover.baie_sejour": 0, "cover.fenetre_salon": 0, "cover.porte_fenetre_cuisine": 0 },
+    }),
+    target: statusCard, margin: 12,
+  },
+  "section-jour-nuit": {
+    now: WINTER, hass: () => makeHass({ rules: coldRules, inherit: false }),
+    act: async (el, wait) => {
+      const radio = el.shadowRoot.querySelector('input[name="daynight"][value="sun"]');
+      radio.checked = true; radio.dispatchEvent(new Event("change", { bubbles: true }));
+      await wait(100);
+    },
+    target: (el) => sectionByTitle(el, "Jour et nuit"), margin: 12,
+  },
+  "section-meteo": {
+    now: WINTER, hass: () => makeHass({ rules: coldRules }),
+    act: async (el) => { tabByText(el, "Configuration commune").click(); },
+    target: (el) => sectionByTitle(el, "Météo et soleil"), margin: 12,
+  },
+  "configuration-commune": {
+    now: WINTER, hass: () => makeHass({ rules: coldRules }),
+    act: async (el) => { tabByText(el, "Configuration commune").click(); },
+    target: (el) => el.shadowRoot.querySelector(".page"), crop: { maxH: 640 },
+  },
+  "section-orientation": {
+    now: WINTER, hass: () => makeHass({ rules: coldRules }),
+    target: (el) => sectionByTitle(el, "Orientation de la façade"), margin: 12,
+  },
+  "section-securite": {
+    now: WINTER, hass: () => makeHass({ rules: coldRules }),
+    target: (el) => sectionByTitle(el, "Sécurité"), margin: 12,
+  },
+  "heritage-groupe": {
+    now: WINTER, hass: () => makeHass({ rules: coldRules }),
+    target: (el) => sectionByTitle(el, "Horaires"), margin: 12,
+  },
+  "nouveau-groupe": {
+    now: WINTER, hass: () => makeHass({ rules: coldRules }),
+    act: async (el, wait) => {
+      click(el, "#add"); await wait(100);
+      const name = el.shadowRoot.querySelector('input[data-key="title"], input#title, input[name="title"]');
+      if (name) { name.value = "Terrasse"; name.dispatchEvent(new Event("input", { bubbles: true })); }
+      const picker = el.shadowRoot.getElementById("cover-picker");
+      picker.value = "cover.veranda"; picker.dispatchEvent(new Event("change", { bubbles: true }));
+      await wait(50);
+      el.shadowRoot.getElementById("cover-add").disabled = false;
+      el.shadowRoot.getElementById("cover-add").click();
+      await wait(100);
+      const again = el.shadowRoot.querySelector('input[data-key="title"], input#title, input[name="title"]');
+      if (again) again.value = "Terrasse";
+    },
+    target: (el) => el.shadowRoot.querySelector(".page"), crop: { maxH: 700 },
+  },
+  "theme-sombre": {
+    now: WINTER, dark: true, hass: () => makeHass({ rules: coldRules }),
+    target: (el) => el.shadowRoot.querySelector(".page"), crop: { maxH: 770 },
+  },
+  "carte": {
+    kind: "card", now: SUMMER, width: 520, config: { show_covers: true },
+    hass: () => makeHass({ rules: hotRules, covers: hotCovers }),
+  },
+  "carte-froid": {
+    kind: "card", now: WINTER, width: 520, config: {},
+    hass: () => makeHass({ rules: coldRules }),
+  },
+  "carte-sombre": {
+    kind: "card", now: "2026-07-15T22:05:00+02:00", width: 520, dark: true, config: {},
+    hass: () => makeHass({
+      sunUp: false,
+      rules: Object.fromEntries(Object.keys(hotRules).map((k) => [k, rule("night", 0, "hors plage horaire (07:30–21:30)", {
+        plage_horaire: plage({ dans_la_plage: false }), jour: false, luminosite: lux(3), prevision: prevision(31), froid: froidOff,
+        chaleur: { max_prevu: 31, seuil: 28, journee_chaude: false, active: true, evaluee: false },
+        prochains: [{ type: "ouverture", heure: "2026-07-16T07:30:00+02:00", cible: 100, soleil: false, selon_luminosite: true }],
+      }, { since: "2026-07-15T21:30:00+02:00" })])),
+      covers: Object.fromEntries(Object.keys(COVERS).map((c) => [c, 0])),
+    }),
+  },
+};
