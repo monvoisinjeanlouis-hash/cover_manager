@@ -49,6 +49,8 @@ const SECTIONS = [
   },
   {
     title: "Orientation de la façade", icon: "mdi:compass-outline",
+    foldable: true,
+    summary: (o) => `soleil entre ${o.azimuth_min}° et ${o.azimuth_max}°`,
     description: "Plage d'azimut du soleil dans laquelle il éclaire cette façade, utilisée par la protection chaleur et le mode froid. "
       + "Repère : 90° est, 180° sud, 270° ouest.",
     fields: [
@@ -59,6 +61,14 @@ const SECTIONS = [
   {
     title: "Horaires", icon: "mdi:clock-outline",
     inherit: "inherit_schedule",
+    // `foldable` : section repliable ; `summary` résume ses réglages quand elle est repliée.
+    foldable: true,
+    summary: (o) => {
+      const hm = (t) => (t || "").slice(0, 5);
+      const we = o.open_time_weekend || o.close_time_weekend
+        ? ` · week-end ${hm(o.open_time_weekend || o.open_time)}–${hm(o.close_time_weekend || o.close_time)}` : "";
+      return `${hm(o.open_time)}–${hm(o.close_time)}${we}`;
+    },
     description: "Les volets ne peuvent être ouverts qu'entre l'heure d'ouverture et l'heure de fermeture ; en dehors, ils sont fermés. "
       + "La méthode jour et nuit peut ouvrir plus tard ou fermer plus tôt, jamais au-delà de cette plage. "
       + "Le samedi et le dimanche, les horaires du week-end remplacent ceux de la semaine s'ils sont renseignés.",
@@ -74,6 +84,8 @@ const SECTIONS = [
     // réglages de la méthode choisie sont affichés (voir DAYNIGHT_MODES).
     title: "Jour et nuit", icon: "mdi:theme-light-dark",
     inherit: "inherit_daynight",
+    foldable: true,
+    summary: (o) => DAYNIGHT_MODES.find((m) => m.id === dayNightMode(o))?.title || "",
     daynight: true,
     fields: [
       { key: "sun_mode", type: "hidden" },
@@ -89,6 +101,15 @@ const SECTIONS = [
   {
     title: "Météo et soleil", icon: "mdi:weather-partly-cloudy",
     inherit: "inherit_heat",
+    foldable: true,
+    summary: (o) => {
+      if (!o.weather_entity) return "aucune entité météo";
+      const modes = [
+        o.heat_enabled ? `chaleur dès ${o.heat_threshold} °C` : "",
+        o.cold_enabled ? `froid sous ${o.cold_threshold} °C` : "",
+      ].filter(Boolean);
+      return modes.length ? modes.join(" · ") : "journées chaude et froide désactivées";
+    },
     description: "L'entité météo fournit la température maximale prévue aujourd'hui, qui décide d'une journée chaude, "
       + "et la température actuelle, qui décide du mode froid. Sans entité météo, aucun des deux modes ne s'applique.",
     // Sous-blocs affichés séparément ; les champs restent ceux de la section (même héritage).
@@ -96,14 +117,26 @@ const SECTIONS = [
       {
         title: "Journée chaude", icon: "mdi:thermometer-high", tone: "red", toggle: "heat_enabled",
         keys: ["heat_threshold", "heat_position", "min_elevation"],
-        description: [
-          "Quand la température maximale prévue aujourd'hui atteint le seuil, les volets se ferment à la position choisie pour garder la fraîcheur, dès que :",
-          [
-            "le soleil éclaire la façade (voir l'orientation, propre à chaque groupe) ;",
-            "et il est assez haut dans le ciel (élévation minimale).",
-          ],
-          "Ils se rouvrent quand le soleil quitte la façade.",
-          "Ne s'applique que de jour, et passe avant la journée froide.",
+        description: "Les jours de forte chaleur, les volets se ferment quand le soleil tape sur la façade, pour garder la maison au frais. "
+          + "Ne s'applique que de jour, et passe avant la journée froide.",
+        steps: [
+          {
+            title: "Quand fait-il chaud ?", icon: "mdi:thermometer-high",
+            description: "La journée est chaude quand la température maximale prévue aujourd'hui atteint le seuil.",
+            keys: ["heat_threshold"],
+          },
+          {
+            title: "Quand le soleil gêne-t-il ?", icon: "mdi:weather-sunny",
+            description: "Les volets se ferment quand le soleil éclaire la façade (voir l'orientation, propre à chaque groupe) "
+              + "et qu'il est assez haut dans le ciel.",
+            keys: ["min_elevation"],
+          },
+          {
+            title: "Jusqu'où fermer ?", icon: "mdi:window-shutter",
+            description: "Position des volets pendant la protection, pour garder la fraîcheur tout en laissant passer un peu de lumière. "
+              + "Ils se rouvrent quand le soleil quitte la façade.",
+            keys: ["heat_position"],
+          },
         ],
       },
       {
@@ -157,6 +190,11 @@ const SECTIONS = [
   },
   {
     title: "Sécurité", icon: "mdi:shield-check-outline",
+    foldable: true,
+    summary: (o) => {
+      const n = (o.window_sensors || []).length;
+      return n ? `${n} capteur${n > 1 ? "s" : ""} d'ouverture` : "aucun capteur d'ouverture";
+    },
     fields: [
       { key: "window_sensors", label: "Capteurs d'ouverture (bloquent la fermeture)", type: "entities", domain: "binary_sensor" },
     ],
@@ -214,6 +252,8 @@ const sameValue = (a, b) => Array.isArray(a) || Array.isArray(b)
   ? [...(a || [])].sort().join() === [...(b || [])].sort().join()
   : Number(a) === Number(b);
 
+const FOLD_STORAGE = "cover-manager-folded-sections";
+
 const DAYNIGHT_MODES = [
   {
     id: "schedule", icon: "mdi:clock-outline", title: "Horaires seuls",
@@ -270,6 +310,19 @@ class CoverManagerPanel extends HTMLElement {
     this._watched = [];
     // Section des réglages avancés dépliée (repliée par défaut).
     this._advancedOpen = false;
+    // Sections repliables repliées, par titre ; mémorisées dans le navigateur.
+    try {
+      this._foldedSections = new Set(JSON.parse(localStorage.getItem(FOLD_STORAGE) || "[]"));
+    } catch {
+      this._foldedSections = new Set();
+    }
+  }
+
+  _toggleFold(title) {
+    const set = this._foldedSections;
+    if (!set.delete(title)) set.add(title);
+    try { localStorage.setItem(FOLD_STORAGE, JSON.stringify([...set])); } catch { /* stockage indisponible */ }
+    this._render();
   }
 
   // Home Assistant peint le conteneur du panneau avec la couleur de page : on le rend
@@ -434,6 +487,7 @@ class CoverManagerPanel extends HTMLElement {
   async _saveCentral() {
     const { options } = this._collectOptions();
     if (this._draft._daynight === "lux" && !options.lux_sensor) {
+      if (this._foldedSections.has("Jour et nuit")) this._toggleFold("Jour et nuit");
       this._flash("Choisissez le capteur de luminosité, ou une autre méthode jour/nuit.", true);
       return;
     }
@@ -469,6 +523,7 @@ class CoverManagerPanel extends HTMLElement {
       return;
     }
     if (this._draft._daynight === "lux" && !options.inherit_daynight && !options.lux_sensor) {
+      if (this._foldedSections.has("Jour et nuit")) this._toggleFold("Jour et nuit");
       this._flash("Choisissez le capteur de luminosité, ou une autre méthode jour/nuit.", true);
       return;
     }
@@ -779,12 +834,13 @@ class CoverManagerPanel extends HTMLElement {
   }
 
   // Étape numérotée d'un sous-bloc : titre, interrupteur éventuel, explication, champs.
-  _step(st, n, fieldsHtml, src, locked) {
+  _step(st, n, fieldsHtml, src, locked, tone) {
+    const [fg, bg] = this._tone(locked ? "grey" : tone);
     const sw = st.toggle ? `<span class="sw"><input type="checkbox" data-key="${st.toggle}" data-bool data-rerender
         aria-label="${esc(st.title)} : activer" ${src[st.toggle] ? "checked" : ""} ${locked ? "disabled" : ""}><span></span></span>` : "";
     return `
       <div class="step">
-        <div class="step-head"><span class="step-num">${n}</span><ha-icon icon="${st.icon}"></ha-icon>
+        <div class="step-head"><span class="step-num" style="background:${bg};color:${fg}">${n}</span><ha-icon icon="${st.icon}"></ha-icon>
           <span class="lname grow">${esc(st.title)}</span>${sw}</div>
         ${this._hint(st.descriptionNoLux && !this._luxSensor() ? st.descriptionNoLux : st.description)}
         <div class="grid cols-${st.cols || 2}">${fieldsHtml}</div>
@@ -800,22 +856,22 @@ class CoverManagerPanel extends HTMLElement {
       ${this._hint(s.description)}
       ${loose.length ? grid(loose) : ""}
       ${(s.groups || []).map((g) => {
-        // Un bloc désactivé garde ses réglages, grisés, pour les retrouver à la réactivation.
+        // Un bloc désactivé est replié sur son titre : ses réglages restent dans le brouillon
+        // (et sont enregistrés), pour les retrouver à la réactivation.
         const on = !g.toggle || !!src[g.toggle];
         const sw = g.toggle ? `<span class="sw" title="${on ? "Activé" : "Désactivé"}">
             <input type="checkbox" data-key="${g.toggle}" data-bool data-rerender aria-label="${esc(g.title)} : activer"
               ${on ? "checked" : ""} ${locked ? "disabled" : ""}><span></span></span>` : "";
         const fieldsOf = (keys) => s.fields.filter((f) => keys.includes(f.key))
           .map((f) => this._field(f, src, locked || !on)).join("");
-        const gridHtml = g.steps ? g.steps.map((st, i) => this._step(st, i + 1, fieldsOf(st.keys), src, locked || !on)).join("")
+        const gridHtml = g.steps ? g.steps.map((st, i) => this._step(st, i + 1, fieldsOf(st.keys), src, locked || !on, g.tone)).join("")
           : `<div class="grid">${fieldsOf(g.keys)}</div>`;
         return `
         <div class="subgroup ${on ? "" : "off"}">
           <div class="subgroup-head">${this._icon(g.icon, locked || !on ? "grey" : g.tone, 28)}
             <span class="lname grow">${esc(g.title)}</span>
             ${g.toggle ? `<span class="sub small">${on ? "Activé" : "Désactivé"}</span>` : ""}${sw}</div>
-          ${this._hint(g.description)}
-          ${gridHtml}
+          ${on ? `${this._hint(g.description)}${gridHtml}` : ""}
         </div>`;
       }).join("")}`;
   }
@@ -828,7 +884,7 @@ class CoverManagerPanel extends HTMLElement {
       const locked = this._locked(s);
       const src = locked ? this._centralValues() : this._draft;
       const count = s.fields[0].type === "covers" ? `<span class="count">${(this._draft.covers || []).length}</span>` : "";
-      const folded = s.advanced && !this._advancedOpen;
+      const folded = s.advanced ? !this._advancedOpen : !!s.foldable && this._foldedSections.has(s.title);
       const body = folded ? "" : s.daynight ? this._dayNightBody(s, src, locked) : this._fieldsBody(s, src, locked);
       const changed = s.advanced ? this._advancedChanged(src) : [];
       return `
@@ -840,6 +896,11 @@ class CoverManagerPanel extends HTMLElement {
             <span class="ttl">${esc(s.title)}</span>
             ${changed.length ? this._pill(`${changed.length} valeur${changed.length > 1 ? "s modifiées" : " modifiée"}`, "amber")
               : `<span class="sub small">valeurs par défaut</span>`}
+            <ha-icon icon="mdi:chevron-${folded ? "down" : "up"}"></ha-icon>
+          </button>` : s.foldable ? `
+          <button type="button" class="fold grow" data-fold="${esc(s.title)}" aria-expanded="${!folded}">
+            <span class="ttl">${esc(s.title)}</span>
+            ${folded ? `<span class="sub small">${esc(s.summary(this._summarySource(s, src)))}</span>` : ""}
             <ha-icon icon="mdi:chevron-${folded ? "down" : "up"}"></ha-icon>
           </button>` : `<div class="ttl grow">${esc(s.title)}${count}</div>`}
           ${this._mode !== "central" && s.inherit ? this._inheritToggle(s) : ""}
@@ -853,6 +914,13 @@ class CoverManagerPanel extends HTMLElement {
             <ha-icon icon="mdi:restore"></ha-icon>Rétablir les valeurs par défaut</button></div>` : ""}
       </section>`;
     }).join("");
+  }
+
+  // Valeurs à résumer : celles affichées, avec la méthode jour et nuit en cours de choix.
+  _summarySource(s, src) {
+    if (!s.daynight || src !== this._draft) return src;
+    const mode = this._draft._daynight;
+    return { ...src, sun_mode: mode === "sun", lux_sensor: mode === "lux" ? src.lux_sensor || "?" : "" };
   }
 
   // Réglages avancés qui s'écartent des valeurs par défaut.
@@ -1379,6 +1447,9 @@ class CoverManagerPanel extends HTMLElement {
       this._render();
     });
     root.getElementById("advanced-reset")?.addEventListener("click", () => this._resetAdvanced());
+    root.querySelectorAll("[data-fold]").forEach((btn) =>
+      btn.addEventListener("click", () => this._toggleFold(btn.dataset.fold))
+    );
     root.querySelectorAll("[data-entry]").forEach((btn) =>
       btn.addEventListener("click", () => {
         if (this._dirty && !confirm("Abandonner les modifications non enregistrées ?")) return;
@@ -1536,7 +1607,7 @@ const STYLE = `
   .step-head .lname { font-size: 14px; }
   .step-head ha-icon { --mdc-icon-size: 18px; color: var(--secondary-text-color); }
   .step-num { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px;
-    border-radius: 50%; font-size: 12px; font-weight: 600; background: rgba(21,101,192,.12); color: #1565c0; }
+    border-radius: 50%; font-size: 12px; font-weight: 600; }
   .step .grid { align-items: end; }
   .step .grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .step .grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
