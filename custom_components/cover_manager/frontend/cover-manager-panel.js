@@ -79,7 +79,8 @@ const SECTIONS = [
       { key: "sun_mode", type: "hidden" },
       { key: "sunrise_offset", mode: "sun", label: "Décalage après le lever", type: "number", min: -240, max: 240, step: 1, unit: "min (négatif = avant)" },
       { key: "sunset_offset", mode: "sun", label: "Décalage après le coucher", type: "number", min: -240, max: 240, step: 1, unit: "min (négatif = avant)" },
-      { key: "lux_sensor", mode: "lux", label: "Capteur de luminosité extérieure", type: "entity", domain: "sensor", deviceClass: "illuminance", required: true },
+      // `rerender` : le seuil de soleil de la journée froide dépend de ce capteur.
+      { key: "lux_sensor", mode: "lux", label: "Capteur de luminosité extérieure", type: "entity", domain: "sensor", deviceClass: "illuminance", required: true, rerender: true },
       { key: "lux_open", mode: "lux", label: "Seuil d'ouverture", type: "number", min: 0, max: 100000, step: 10, unit: "lx" },
       { key: "lux_close", mode: "lux", label: "Seuil de fermeture", type: "number", min: 0, max: 100000, step: 10, unit: "lx" },
       { key: "lux_delay", mode: "lux", label: "Délai de confirmation", type: "number", min: 0, max: 120, step: 1, unit: "min" },
@@ -95,17 +96,42 @@ const SECTIONS = [
       {
         title: "Journée chaude", icon: "mdi:thermometer-high", tone: "red", toggle: "heat_enabled",
         keys: ["heat_threshold", "heat_position", "min_elevation"],
-        description: "Si le maximum prévu atteint le seuil, les volets se ferment à la position choisie dès que le soleil est dans l'axe "
-          + "de la façade (voir l'orientation, propre à chaque groupe) et assez haut (élévation minimale). "
-          + "Ils se rouvrent quand le soleil quitte la façade. Ne s'applique que de jour, et passe avant la journée froide.",
+        description: [
+          "Quand la température maximale prévue aujourd'hui atteint le seuil, les volets se ferment à la position choisie pour garder la fraîcheur, dès que :",
+          [
+            "le soleil éclaire la façade (voir l'orientation, propre à chaque groupe) ;",
+            "et il est assez haut dans le ciel (élévation minimale).",
+          ],
+          "Ils se rouvrent quand le soleil quitte la façade.",
+          "Ne s'applique que de jour, et passe avant la journée froide.",
+        ],
       },
       {
         title: "Journée froide (bêta)", icon: "mdi:snowflake", tone: "blue", toggle: "cold_enabled",
         keys: ["cold_threshold", "outdoor_temp_sensor", "cold_lux", "cold_open_enabled", "cold_open_start", "cold_open_end"],
-        description: "Tant que la température actuelle est sous le seuil, les volets s'ouvrent en grand quand le soleil est sur la façade "
-          + "par ciel dégagé (ou, avec un seuil de soleil, quand le capteur de luminosité le dépasse) et, si elle est activée, pendant la plage d'ouverture garantie (même par temps sombre) ; sinon ils restent fermés. "
-          + "Ils se ferment au coucher du soleil, ou à la nuit tombée si un capteur de luminosité est configuré. Le mode froid prend fin un peu au-dessus du seuil et chaque changement doit durer quelques minutes (voir les réglages avancés de la configuration commune). "
-          + "La température vient de la sonde extérieure si elle est choisie, sinon de l'entité météo, obligatoire dans tous les cas.",
+        description: "Par temps froid, les volets restent fermés pour garder la chaleur, et ne s'ouvrent que pour laisser entrer le soleil. "
+          + "Ils se ferment le soir au coucher du soleil.",
+        // Étapes numérotées, chacune avec son explication ; `toggle` place l'interrupteur dans leur titre.
+        steps: [
+          {
+            title: "Quand fait-il froid ?", icon: "mdi:thermometer-low",
+            description: "Le mode froid s'active quand la température actuelle passe sous le seuil.",
+            keys: ["cold_threshold", "outdoor_temp_sensor"],
+          },
+          {
+            title: "Quand y a-t-il du soleil ?", icon: "mdi:weather-sunny",
+            description: "Les volets s'ouvrent quand le soleil éclaire la façade par ciel dégagé. "
+              + "Avec un capteur de luminosité, vous pouvez fixer un seuil en lux à la place.",
+            // Sans capteur de luminosité, le seuil de soleil est sans effet : seule la météo compte.
+            descriptionNoLux: "Les volets s'ouvrent quand le soleil éclaire la façade et que la météo annonce un ciel dégagé.",
+            keys: ["cold_lux"],
+          },
+          {
+            title: "Ouverture garantie", icon: "mdi:clock-check-outline", toggle: "cold_open_enabled",
+            description: "Ouvre les volets sur cette plage, même par temps gris, pour profiter de la lumière.",
+            keys: ["cold_open_start", "cold_open_end"], cols: 4,
+          },
+        ],
       },
     ],
     fields: [
@@ -117,14 +143,16 @@ const SECTIONS = [
       { key: "heat_position", label: "Position en cas de chaleur", type: "number", min: 0, max: 100, step: 5, unit: "% ouvert" },
       { key: "min_elevation", label: "Élévation solaire minimale", type: "number", min: 0, max: 90, step: 1, unit: "°" },
       { key: "cold_threshold", label: "Seuil de froid", type: "number", min: -20, max: 15, step: 0.5, unit: "°C actuels" },
-      { key: "outdoor_temp_sensor", label: "Sonde de température extérieure (facultative)", type: "entity", domain: "sensor", deviceClass: "temperature" },
+      { key: "outdoor_temp_sensor", label: "Sonde de température extérieure", hint: "Facultative, sinon l'entité météo",
+        type: "entity", domain: "sensor", deviceClass: "temperature" },
       // Remplace l'état du ciel de l'entité météo ; sans effet sans capteur de luminosité.
       { key: "cold_lux", label: "Seuil de soleil", type: "number", min: 0, max: 200000, step: 100, unit: "lx",
-        hint: "Facultatif, avec un capteur de luminosité" },
-      // Plage garantie facultative : ses horaires sont grisés quand elle est désactivée.
-      { key: "cold_open_enabled", label: "Ouverture garantie", type: "boolean", rerender: true },
-      { key: "cold_open_start", label: "Ouverture garantie : début", type: "time", requires: "cold_open_enabled" },
-      { key: "cold_open_end", label: "Ouverture garantie : fin", type: "time", requires: "cold_open_enabled" },
+        hint: "Facultatif, utilise le capteur de luminosité", needsLux: true,
+        hintNoLux: "Nécessite la méthode Capteur de luminosité (section Jour et nuit)" },
+      // Plage garantie facultative : interrupteur dans le titre de son étape, horaires grisés quand elle est désactivée.
+      { key: "cold_open_enabled", type: "hidden" },
+      { key: "cold_open_start", label: "Début", type: "time", requires: "cold_open_enabled" },
+      { key: "cold_open_end", label: "Fin", type: "time", requires: "cold_open_enabled" },
     ],
   },
   {
@@ -716,6 +744,13 @@ class CoverManagerPanel extends HTMLElement {
           </div>` : `<p class="sub small">Aucun autre réglage : seules les heures de la section Horaires comptent.</p>`}`;
   }
 
+  // Capteur de luminosité de la méthode jour et nuit qui s'applique : celui de
+  // la configuration commune si le groupe affiché en hérite, sinon le sien.
+  _luxSensor() {
+    const d = this._draft || {};
+    return this._mode !== "central" && d.inherit_daynight ? this._centralValues().lux_sensor : d.lux_sensor;
+  }
+
   // Section héritée de la configuration commune dans le groupe affiché.
   _locked(s) {
     return this._mode !== "central" && !!s.inherit && !!this._draft[s.inherit];
@@ -733,13 +768,36 @@ class CoverManagerPanel extends HTMLElement {
     </div>`;
   }
 
+  // Texte d'aide : une chaîne, ou un tableau de paragraphes dont les tableaux
+  // imbriqués deviennent des listes à puces.
+  _hint(desc) {
+    if (!desc) return "";
+    const parts = Array.isArray(desc) ? desc : [desc];
+    return `<div class="sub small section-hint">${parts.map((p) => Array.isArray(p)
+      ? `<ul>${p.map((li) => `<li>${esc(li)}</li>`).join("")}</ul>`
+      : `<p>${esc(p)}</p>`).join("")}</div>`;
+  }
+
+  // Étape numérotée d'un sous-bloc : titre, interrupteur éventuel, explication, champs.
+  _step(st, n, fieldsHtml, src, locked) {
+    const sw = st.toggle ? `<span class="sw"><input type="checkbox" data-key="${st.toggle}" data-bool data-rerender
+        aria-label="${esc(st.title)} : activer" ${src[st.toggle] ? "checked" : ""} ${locked ? "disabled" : ""}><span></span></span>` : "";
+    return `
+      <div class="step">
+        <div class="step-head"><span class="step-num">${n}</span><ha-icon icon="${st.icon}"></ha-icon>
+          <span class="lname grow">${esc(st.title)}</span>${sw}</div>
+        ${this._hint(st.descriptionNoLux && !this._luxSensor() ? st.descriptionNoLux : st.description)}
+        <div class="grid cols-${st.cols || 2}">${fieldsHtml}</div>
+      </div>`;
+  }
+
   // Champs d'une section, avec ses éventuels sous-blocs titrés (`groups`).
   _fieldsBody(s, src, locked) {
     const grid = (fields) => `<div class="grid">${fields.map((f) => this._field(f, src, locked)).join("")}</div>`;
     const grouped = new Set((s.groups || []).flatMap((g) => g.keys));
     const loose = s.fields.filter((f) => !grouped.has(f.key) && f.type !== "hidden");
     return `
-      ${s.description ? `<p class="sub small section-hint">${esc(s.description)}</p>` : ""}
+      ${this._hint(s.description)}
       ${loose.length ? grid(loose) : ""}
       ${(s.groups || []).map((g) => {
         // Un bloc désactivé garde ses réglages, grisés, pour les retrouver à la réactivation.
@@ -747,14 +805,16 @@ class CoverManagerPanel extends HTMLElement {
         const sw = g.toggle ? `<span class="sw" title="${on ? "Activé" : "Désactivé"}">
             <input type="checkbox" data-key="${g.toggle}" data-bool data-rerender aria-label="${esc(g.title)} : activer"
               ${on ? "checked" : ""} ${locked ? "disabled" : ""}><span></span></span>` : "";
-        const gridHtml = `<div class="grid">${s.fields.filter((f) => g.keys.includes(f.key))
-          .map((f) => this._field(f, src, locked || !on)).join("")}</div>`;
+        const fieldsOf = (keys) => s.fields.filter((f) => keys.includes(f.key))
+          .map((f) => this._field(f, src, locked || !on)).join("");
+        const gridHtml = g.steps ? g.steps.map((st, i) => this._step(st, i + 1, fieldsOf(st.keys), src, locked || !on)).join("")
+          : `<div class="grid">${fieldsOf(g.keys)}</div>`;
         return `
         <div class="subgroup ${on ? "" : "off"}">
           <div class="subgroup-head">${this._icon(g.icon, locked || !on ? "grey" : g.tone, 28)}
             <span class="lname grow">${esc(g.title)}</span>
             ${g.toggle ? `<span class="sub small">${on ? "Activé" : "Désactivé"}</span>` : ""}${sw}</div>
-          ${g.description ? `<p class="sub small section-hint">${esc(g.description)}</p>` : ""}
+          ${this._hint(g.description)}
           ${gridHtml}
         </div>`;
       }).join("")}`;
@@ -1000,8 +1060,11 @@ class CoverManagerPanel extends HTMLElement {
   _field(f, src = this._draft, locked = false) {
     const v = src[f.key];
     // `requires` : réglage sans effet tant que l'interrupteur nommé est désactivé.
-    const dis = locked || (f.requires && !src[f.requires]) ? "disabled" : "";
-    const label = `<span class="label">${esc(f.label)}${f.required ? " *" : ""}${f.hint ? ` <em>${esc(f.hint)}</em>` : ""}${this._defaultHint(f, v)}</span>`;
+    // `needsLux` : réglage sans effet sans capteur de luminosité (méthode jour et nuit).
+    const noLux = f.needsLux && !this._luxSensor();
+    const dis = locked || noLux || (f.requires && !src[f.requires]) ? "disabled" : "";
+    const hint = noLux ? f.hintNoLux : f.hint;
+    const label = `<span class="label">${esc(f.label)}${f.required ? " *" : ""}${hint ? ` <em>${esc(hint)}</em>` : ""}${this._defaultHint(f, v)}</span>`;
     switch (f.type) {
       case "text":
         return `<label class="field">${label}<input type="text" data-key="${f.key}" value="${esc(v)}" required ${dis}></label>`;
@@ -1010,13 +1073,13 @@ class CoverManagerPanel extends HTMLElement {
       case "boolean":
         return `<label class="field wide">${label}<span class="sw"><input type="checkbox" data-key="${f.key}" data-bool ${f.rerender ? "data-rerender" : ""} ${v ? "checked" : ""} ${dis}><span></span></span></label>`;
       case "number":
-        return `<label class="field">${label}<span class="with-unit">
+        return `<label class="field ${noLux ? "dim" : ""}">${label}<span class="with-unit">
           <input type="number" data-key="${f.key}" data-number min="${f.min}" max="${f.max}" step="${f.step}" value="${esc(v)}" ${dis}>
           <span class="unit">${esc(f.unit)}</span></span></label>`;
       case "entity": {
         const options = this._candidates(f);
         if (v && !options.includes(v)) options.unshift(v);
-        return `<label class="field wide">${label}<select data-key="${f.key}" ${dis}>
+        return `<label class="field wide">${label}<select data-key="${f.key}" ${f.rerender ? "data-rerender" : ""} ${dis}>
           <option value="">— Aucun —</option>
           ${options.map((id) => `<option value="${esc(id)}" ${id === v ? "selected" : ""}>${esc(this._name(id))} (${esc(id)})</option>`).join("")}
         </select></label>`;
@@ -1462,9 +1525,22 @@ const STYLE = `
   .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
   .count { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; margin-left: 8px; padding: 0 6px; box-sizing: border-box; border-radius: 11px; font-size: 12px; font-weight: 600; background: var(--secondary-background-color); color: var(--secondary-text-color); vertical-align: middle; }
   .section-hint, .mode-note { margin: 0; }
+  .section-hint p, .section-hint ul { margin: 0 0 4px; }
+  .section-hint p:last-child, .section-hint ul:last-child { margin-bottom: 0; }
+  .section-hint ul { padding-left: 20px; }
   .subgroup { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--divider-color); }
   .subgroup-head { display: flex; align-items: center; gap: 10px; }
-  .subgroup.off .grid, .subgroup.off .section-hint { opacity: .5; }
+  .subgroup.off .grid, .subgroup.off .section-hint, .subgroup.off .step-head { opacity: .5; }
+  .step { display: grid; gap: 8px; margin-top: 4px; }
+  .step-head { display: flex; align-items: center; gap: 8px; }
+  .step-head .lname { font-size: 14px; }
+  .step-head ha-icon { --mdc-icon-size: 18px; color: var(--secondary-text-color); }
+  .step-num { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px;
+    border-radius: 50%; font-size: 12px; font-weight: 600; background: rgba(21,101,192,.12); color: #1565c0; }
+  .step .grid { align-items: end; }
+  .step .grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .step .grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .step .field.wide { grid-column: auto; }
 
   /* Choix Commune / Propre au groupe */
   .seg { display: inline-flex; gap: 6px; flex-wrap: wrap; }
@@ -1496,6 +1572,7 @@ const STYLE = `
   input[type=text], input[type=time], input[type=number], select { font: inherit; font-size: 15px; height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--divider-color); background: var(--card-background-color); color: var(--primary-text-color); box-sizing: border-box; width: 100%; }
   input:focus, select:focus { outline: 2px solid var(--primary-color); outline-offset: -1px; }
   input:disabled, select:disabled { opacity: .7; cursor: default; }
+  .field.dim { opacity: .5; }
   .with-unit { display: flex; align-items: center; gap: 8px; }
   .unit { font-size: 12px; color: var(--secondary-text-color); white-space: nowrap; }
   .add-row { display: flex; gap: 8px; align-items: center; }
@@ -1574,6 +1651,7 @@ const STYLE = `
   .savebar.dirty { box-shadow: 0 4px 16px rgba(0, 0, 0, .18); border: 1px solid color-mix(in srgb, var(--primary-color) 40%, transparent); }
   .savebar .grow { font-size: 13px; color: var(--secondary-text-color); }
   .savebar.dirty .grow { font-size: 14px; font-weight: 500; color: var(--primary-text-color); }
+  @media (max-width: 600px) { .step .grid.cols-2 { grid-template-columns: 1fr; } .step .grid.cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 600px) { main { padding: 16px; } .tabs { padding: 0 16px; } .savebar .grow { flex-basis: 100%; order: -1; } }
 `;
 
