@@ -82,6 +82,9 @@ def _options_fields(o: dict) -> dict:
         vol.Optional(CONF_COLD_OPEN_ENABLED, default=d(CONF_COLD_OPEN_ENABLED)): BooleanSelector(),
         vol.Optional(CONF_COLD_OPEN_START, default=d(CONF_COLD_OPEN_START)): TimeSelector(),
         vol.Optional(CONF_COLD_OPEN_END, default=d(CONF_COLD_OPEN_END)): TimeSelector(),
+        vol.Optional(CONF_COLD_LUX_SENSOR, description=_suggest(o, CONF_COLD_LUX_SENSOR)): EntitySelector(
+            EntitySelectorConfig(domain="sensor", device_class="illuminance")
+        ),
         vol.Optional(CONF_COLD_LUX, description=_suggest(o, CONF_COLD_LUX)): _num(0, 200000, 100, "lx"),
         vol.Optional(CONF_WINDOW_SENSORS, description=_suggest(o, CONF_WINDOW_SENSORS)): EntitySelector(
             EntitySelectorConfig(domain="binary_sensor", multiple=True)

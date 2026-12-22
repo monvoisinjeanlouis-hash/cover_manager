@@ -52,7 +52,8 @@ Voir [Journées chaudes](chaleur.md) et [Journées froides](froid.md).
 | Journée froide : activer | désactivé | oui | Interrupteur du bloc **Journée froide (bêta)**. |
 | Seuil de froid | `6 °C` | oui | Température actuelle à partir de laquelle (et en dessous) le mode froid s'active ; il prend fin `2 °C` au-dessus par défaut ([hystérésis](#réglages-avancés)). |
 | Sonde de température extérieure | aucune | oui | Capteur `sensor` de classe `temperature`. Prioritaire sur la température de l'entité météo, qui prend le relais si la sonde est indisponible. |
-| Seuil de soleil | aucun | oui | Mode froid, facultatif : luminosité à partir de laquelle le ciel est jugé ensoleillé, à la place de la météo (nécessite un capteur de luminosité ; soleil perdu sous 70 % du seuil par défaut). |
+| Capteur de soleil | aucun | oui | Mode froid, facultatif : capteur `sensor` de classe `illuminance` comparé au seuil de soleil. Sans lui, le capteur de luminosité du jour et nuit sert. |
+| Seuil de soleil | aucun | oui | Mode froid, facultatif : luminosité à partir de laquelle le ciel est jugé ensoleillé, à la place de la météo (nécessite le capteur de soleil ou celui du jour et nuit ; soleil perdu sous 70 % du seuil par défaut). |
 | Ouverture garantie | activée | oui | Plage d'ouverture en mode froid, même sans soleil. Désactivée, seul le soleil sur la façade ouvre les volets. |
 | Ouverture garantie : début / fin | `11:00` – `15:00` | oui | Horaires de cette plage. |
 
@@ -82,4 +83,4 @@ Réglages **globaux** : ils se règlent uniquement dans l'onglet **Configuration
 | Valeur | Rôle |
 | --- | --- |
 | `1 min` | Nouvel essai de lecture des prévisions après un échec. |
-| `1 min` | Intervalle d'évaluation des règles, en plus de chaque changement d'un capteur de luminosité ou d'ouverture. |
+| `1 min` | Intervalle d'évaluation des règles, en plus de chaque changement d'un capteur de luminosité (jour et nuit ou soleil) ou d'ouverture. |

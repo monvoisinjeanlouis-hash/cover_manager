@@ -4,7 +4,7 @@ Cette page décrit précisément comment Simple Cover Manager choisit la positio
 
 ## Cycle d'évaluation
 
-Chaque groupe est évalué **toutes les minutes**, et immédiatement à chaque changement de son capteur de luminosité ou de ses capteurs d'ouverture. Une évaluation se déroule en deux étapes :
+Chaque groupe est évalué **toutes les minutes**, et immédiatement à chaque changement de ses capteurs de luminosité (jour et nuit, soleil) ou de ses capteurs d'ouverture. Une évaluation se déroule en deux étapes :
 
 1. **Calcul de la cible du groupe** : une règle et une position, de `0` à `100 %`, communes à tous les volets du groupe.
 2. **Application à chaque volet** : envoi de l'ordre, sauf si le volet y est déjà, a déjà reçu cette cible, ou si une fermeture est bloquée.

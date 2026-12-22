@@ -12,6 +12,7 @@ from custom_components.cover_manager.const import (
     CONF_COLD_ENABLED,
     CONF_COLD_LUX,
     CONF_COLD_LUX_HYSTERESIS,
+    CONF_COLD_LUX_SENSOR,
     CONF_COLD_MIN_ELEVATION,
     CONF_COLD_SUN_DELAY,
     CONF_COLD_TEMP_DELAY,
@@ -268,6 +269,34 @@ class ColdDayTests(unittest.TestCase):
 
     def test_unavailable_lux_falls_back_to_weather(self):
         self.use_lux("unavailable")
+        self.assertEqual(self.evaluate(), (100, RULE_COLD_SUN))
+        self.assertEqual(self.coordinator._diag["froid"]["source_ciel"], "meteo")
+
+    def use_sun_sensor(self, value, threshold=20000):
+        self.coordinator.opts[CONF_COLD_LUX_SENSOR] = "sensor.soleil"
+        self.coordinator.opts[CONF_COLD_LUX] = threshold
+        self.states["sensor.soleil"] = SimpleNamespace(state=str(value))
+
+    def test_sun_sensor_works_without_daynight_lux_sensor(self):
+        self.use_sun_sensor(25000)
+        self.weather.state = "cloudy"
+        self.assertEqual(self.evaluate(), (100, RULE_COLD_SUN))
+        froid = self.coordinator._diag["froid"]
+        self.assertEqual(froid["source_ciel"], "luminosite")
+        self.assertEqual(froid["capteur_soleil"], "sensor.soleil")
+        # Le jour/nuit ne passe pas à la luminosité : fermeture au coucher du soleil.
+        self.assertIsNone(self.coordinator._diag.get("luminosite"))
+
+    def test_sun_sensor_takes_priority_over_daynight_sensor(self):
+        self.use_lux(50000)
+        self.use_sun_sensor(8000)
+        target, rule, reason = self.coordinator._evaluate()
+        self.assertEqual((target, rule), (0, RULE_COLD))
+        self.assertIn("luminosité 8000 lx sous 20000 lx", reason)
+
+    def test_unavailable_sun_sensor_falls_back_to_weather_not_daynight_sensor(self):
+        self.use_lux(1000)  # capteur jour/nuit à l'ombre : ne doit pas servir
+        self.use_sun_sensor("unavailable")
         self.assertEqual(self.evaluate(), (100, RULE_COLD_SUN))
         self.assertEqual(self.coordinator._diag["froid"]["source_ciel"], "meteo")
 

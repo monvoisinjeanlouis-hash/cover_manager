@@ -35,9 +35,13 @@ CONF_OUTDOOR_TEMP = "outdoor_temp_sensor"
 CONF_COLD_OPEN_ENABLED = "cold_open_enabled"
 CONF_COLD_OPEN_START = "cold_open_start"
 CONF_COLD_OPEN_END = "cold_open_end"
-# Seuil de luminosité facultatif qui signale le soleil en mode froid : avec le
+# Seuil de luminosité facultatif qui signale le soleil en mode froid : avec un
 # capteur de luminosité, il remplace l'état du ciel donné par l'entité météo.
 CONF_COLD_LUX = "cold_lux"
+# Capteur de soleil facultatif du mode froid, distinct de celui du jour/nuit :
+# exposé comme la façade et sans saturer en plein soleil. Sans lui, le capteur
+# de luminosité du jour/nuit sert aussi à mesurer le soleil.
+CONF_COLD_LUX_SENSOR = "cold_lux_sensor"
 
 # Réglages avancés : affinent la réactivité des modes chaleur et froid. Les
 # valeurs par défaut conviennent à la plupart des installations ; elles évitent
@@ -83,6 +87,7 @@ INHERITABLE_SECTIONS = {
         CONF_WEATHER, CONF_HEAT_ENABLED, CONF_HEAT_THRESHOLD, CONF_HEAT_POSITION,
         CONF_MIN_ELEVATION, CONF_COLD_ENABLED, CONF_COLD_THRESHOLD, CONF_OUTDOOR_TEMP,
         CONF_COLD_OPEN_ENABLED, CONF_COLD_OPEN_START, CONF_COLD_OPEN_END, CONF_COLD_LUX,
+        CONF_COLD_LUX_SENSOR,
     ),
 }
 INHERITABLE_KEYS = frozenset(k for keys in INHERITABLE_SECTIONS.values() for k in keys)

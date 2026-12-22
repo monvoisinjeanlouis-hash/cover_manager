@@ -56,7 +56,7 @@ Sous l'état, le formulaire reprend toutes les options du groupe, par section : 
 
 Dans **Jour et nuit**, choisissez une méthode : seuls ses réglages sont affichés.
 
-Dans **Météo et soleil**, les blocs **Journée chaude** et **Journée froide (bêta)** ont chacun un interrupteur dans leur en-tête. Leurs réglages sont présentés en étapes numérotées, chacune avec son explication : quand le mode s'active, quand le soleil compte, puis ce que font les volets. Un bloc désactivé se réduit à son en-tête ; ses réglages sont conservés et réapparaissent à la réactivation. Sans capteur de luminosité (méthode jour et nuit autre que **Capteur de luminosité**), le **seuil de soleil** de la journée froide est grisé : seul l'état du ciel de l'entité météo est alors utilisé.
+Dans **Météo et soleil**, les blocs **Journée chaude** et **Journée froide (bêta)** ont chacun un interrupteur dans leur en-tête. Leurs réglages sont présentés en étapes numérotées, chacune avec son explication : quand le mode s'active, quand le soleil compte, puis ce que font les volets. Un bloc désactivé se réduit à son en-tête ; ses réglages sont conservés et réapparaissent à la réactivation. Le **capteur de soleil** de la journée froide est facultatif : vide, le capteur de la méthode jour et nuit **Capteur de luminosité** sert. Sans l'un ni l'autre, le **seuil de soleil** est grisé : seul l'état du ciel de l'entité météo est alors utilisé.
 
 ### Sections repliables
 

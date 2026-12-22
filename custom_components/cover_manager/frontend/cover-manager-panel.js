@@ -141,7 +141,7 @@ const SECTIONS = [
       },
       {
         title: "Journée froide (bêta)", icon: "mdi:snowflake", tone: "blue", toggle: "cold_enabled",
-        keys: ["cold_threshold", "outdoor_temp_sensor", "cold_lux", "cold_open_enabled", "cold_open_start", "cold_open_end"],
+        keys: ["cold_threshold", "outdoor_temp_sensor", "cold_lux_sensor", "cold_lux", "cold_open_enabled", "cold_open_start", "cold_open_end"],
         description: "Par temps froid, les volets restent fermés pour garder la chaleur, et ne s'ouvrent que pour laisser entrer le soleil. "
           + "Ils se ferment le soir au coucher du soleil.",
         // Étapes numérotées, chacune avec son explication ; `toggle` place l'interrupteur dans leur titre.
@@ -154,10 +154,12 @@ const SECTIONS = [
           {
             title: "Quand y a-t-il du soleil ?", icon: "mdi:weather-sunny",
             description: "Les volets s'ouvrent quand le soleil éclaire la façade par ciel dégagé. "
-              + "Avec un capteur de luminosité, vous pouvez fixer un seuil en lux à la place.",
-            // Sans capteur de luminosité, le seuil de soleil est sans effet : seule la météo compte.
-            descriptionNoLux: "Les volets s'ouvrent quand le soleil éclaire la façade et que la météo annonce un ciel dégagé.",
-            keys: ["cold_lux"],
+              + "Avec un capteur de luminosité, vous pouvez fixer un seuil en lux à la place. "
+              + "Un capteur de soleil dédié, exposé comme la façade, remplace celui du jour et nuit.",
+            // Sans aucun capteur de luminosité, le seuil de soleil est sans effet : seule la météo compte.
+            descriptionNoLux: "Les volets s'ouvrent quand le soleil éclaire la façade et que la météo annonce un ciel dégagé. "
+              + "Choisissez un capteur de soleil pour fixer un seuil en lux à la place.",
+            keys: ["cold_lux_sensor", "cold_lux"],
           },
           {
             title: "Ouverture garantie", icon: "mdi:clock-check-outline", toggle: "cold_open_enabled",
@@ -178,10 +180,13 @@ const SECTIONS = [
       { key: "cold_threshold", label: "Seuil de froid", type: "number", min: -20, max: 15, step: 0.5, unit: "°C actuels" },
       { key: "outdoor_temp_sensor", label: "Sonde de température extérieure", hint: "Facultative, sinon l'entité météo",
         type: "entity", domain: "sensor", deviceClass: "temperature" },
+      // Capteur de soleil dédié ; vide, celui de la méthode jour et nuit sert.
+      { key: "cold_lux_sensor", label: "Capteur de soleil", type: "entity", domain: "sensor", deviceClass: "illuminance",
+        rerender: true, hint: "Facultatif, sinon celui du jour et nuit", hintNoLux: "Facultatif" },
       // Remplace l'état du ciel de l'entité météo ; sans effet sans capteur de luminosité.
       { key: "cold_lux", label: "Seuil de soleil", type: "number", min: 0, max: 200000, step: 100, unit: "lx",
-        hint: "Facultatif, utilise le capteur de luminosité", needsLux: true,
-        hintNoLux: "Nécessite la méthode Capteur de luminosité (section Jour et nuit)" },
+        hint: "Facultatif", needsLux: true,
+        hintNoLux: "Nécessite un capteur de soleil ou la méthode Capteur de luminosité (Jour et nuit)" },
       // Plage garantie facultative : interrupteur dans le titre de son étape, horaires grisés quand elle est désactivée.
       { key: "cold_open_enabled", type: "hidden" },
       { key: "cold_open_start", label: "Début", type: "time", requires: "cold_open_enabled" },
@@ -806,6 +811,12 @@ class CoverManagerPanel extends HTMLElement {
     return this._mode !== "central" && d.inherit_daynight ? this._centralValues().lux_sensor : d.lux_sensor;
   }
 
+  // Capteur qui mesure le soleil des journées froides : le capteur dédié
+  // (`src`, valeurs affichées de la section), sinon celui du jour et nuit.
+  _sunSensor(src = this._draft) {
+    return (src || {}).cold_lux_sensor || this._luxSensor();
+  }
+
   // Section héritée de la configuration commune dans le groupe affiché.
   _locked(s) {
     return this._mode !== "central" && !!s.inherit && !!this._draft[s.inherit];
@@ -842,7 +853,7 @@ class CoverManagerPanel extends HTMLElement {
       <div class="step">
         <div class="step-head"><span class="step-num" style="background:${bg};color:${fg}">${n}</span><ha-icon icon="${st.icon}"></ha-icon>
           <span class="lname grow">${esc(st.title)}</span>${sw}</div>
-        ${this._hint(st.descriptionNoLux && !this._luxSensor() ? st.descriptionNoLux : st.description)}
+        ${this._hint(st.descriptionNoLux && !this._sunSensor(src) ? st.descriptionNoLux : st.description)}
         <div class="grid cols-${st.cols || 2}">${fieldsHtml}</div>
       </div>`;
   }
@@ -1128,10 +1139,11 @@ class CoverManagerPanel extends HTMLElement {
   _field(f, src = this._draft, locked = false) {
     const v = src[f.key];
     // `requires` : réglage sans effet tant que l'interrupteur nommé est désactivé.
-    // `needsLux` : réglage sans effet sans capteur de luminosité (méthode jour et nuit).
-    const noLux = f.needsLux && !this._luxSensor();
+    // `needsLux` : réglage sans effet sans capteur de soleil ni capteur du jour et nuit.
+    const noLux = f.needsLux && !this._sunSensor(src);
     const dis = locked || noLux || (f.requires && !src[f.requires]) ? "disabled" : "";
-    const hint = noLux ? f.hintNoLux : f.hint;
+    // `hintNoLux` d'un champ sans `needsLux` : indication quand aucun capteur jour et nuit ne sert de repli.
+    const hint = noLux || (!f.needsLux && f.hintNoLux && !this._luxSensor()) ? f.hintNoLux : f.hint;
     const label = `<span class="label">${esc(f.label)}${f.required ? " *" : ""}${hint ? ` <em>${esc(hint)}</em>` : ""}${this._defaultHint(f, v)}</span>`;
     switch (f.type) {
       case "text":
@@ -1348,9 +1360,9 @@ class CoverManagerPanel extends HTMLElement {
           f.plage_ouverte ? `Ouverture garantie ${f.plage_ouverte}${f.dans_plage_ouverte ? " (en cours)" : ""}`
             : measured ? "Ouverture garantie désactivée" : "",
           measured && f.source_ciel === "luminosite"
-            ? `Luminosité : ${f.luminosite} lx (soleil au-dessus de ${f.seuil_soleil} lx, perdu sous ${f.seuil_soleil_sortie} lx)`
+            ? `Luminosité ${f.capteur_soleil ? `(${this._name(f.capteur_soleil)}) ` : ""}: ${f.luminosite} lx (soleil au-dessus de ${f.seuil_soleil} lx, perdu sous ${f.seuil_soleil_sortie} lx)`
             : measured ? `Météo : ${f.meteo ?? "inconnue"} (ciel dégagé : ${yes(f.ciel_degage)})`
-              + (f.seuil_soleil ? " · capteur de luminosité indisponible" : "") : "",
+              + (!f.seuil_soleil ? "" : f.capteur_soleil ? ` · capteur ${this._name(f.capteur_soleil)} indisponible` : " · aucun capteur de luminosité") : "",
           measured ? sunLine(f) : "",
           f.changement_prevu ? `Changement à ${this._time(f.changement_prevu)} si l'ensoleillement se maintient` : "",
         ],

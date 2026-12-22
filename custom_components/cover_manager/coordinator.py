@@ -131,8 +131,8 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
     @callback
     def async_start_listeners(self) -> None:
         o = self.opts
-        ids = [o.get(CONF_LUX_SENSOR), *o.get(CONF_WINDOW_SENSORS, [])]
-        ids = [i for i in ids if i]
+        ids = [o.get(CONF_LUX_SENSOR), o.get(CONF_COLD_LUX_SENSOR), *o.get(CONF_WINDOW_SENSORS, [])]
+        ids = list(dict.fromkeys(i for i in ids if i))
         if ids:
             self._unsub = async_track_state_change_event(self.hass, ids, self._on_change)
             _LOGGER.debug("%s : surveillance des capteurs %s", self.entry.title, ids)
@@ -697,8 +697,10 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         Avec un seuil de luminosité et un capteur de luminosité, le ciel est
         jugé dégagé d'après la mesure plutôt que d'après l'entité météo : au
         seuil ou au-dessus, et tant que les volets sont ouverts pour le
-        soleil, jusqu'au pourcentage réglé de ce seuil (hystérésis). Si le capteur
-        est indisponible, l'entité météo prend le relais.
+        soleil, jusqu'au pourcentage réglé de ce seuil (hystérésis). Le capteur
+        de soleil dédié est prioritaire ; sans lui, celui du jour/nuit sert.
+        Si le capteur retenu est indisponible, l'entité météo prend le relais,
+        sans repli sur l'autre capteur, qui peut être mal exposé.
         """
         o = self.opts
         weather = self.hass.states.get(o.get(CONF_WEATHER) or "")
@@ -707,7 +709,8 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         lux_exit = None if lux_threshold is None else lux_threshold * o[CONF_COLD_LUX_HYSTERESIS] / 100
         min_elevation = o[CONF_COLD_MIN_ELEVATION]
         sun_delay = o[CONF_COLD_SUN_DELAY]
-        lux = self._float(o.get(CONF_LUX_SENSOR)) if lux_threshold else None
+        lux_sensor = o.get(CONF_COLD_LUX_SENSOR) or o.get(CONF_LUX_SENSOR)
+        lux = self._float(lux_sensor) if lux_threshold else None
         lux_limit = None
         if lux is not None:
             lux_limit = lux_exit if self._cold_sunny else lux_threshold
@@ -735,6 +738,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             meteo=condition, ciel_degage=clear,
             source_ciel="luminosite" if lux is not None else "meteo",
             luminosite=None if lux is None else round(lux),
+            capteur_soleil=lux_sensor if lux_threshold else None,
             seuil_soleil=lux_threshold,
             seuil_soleil_sortie=None if lux_exit is None else round(lux_exit),
             azimut=None if az is None else round(az),
