@@ -92,6 +92,9 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # États internes conservés entre les évaluations successives.
         # Ils évitent de basculer jour/nuit ou chaleur au moindre bruit de capteur.
         self._day: bool | None = None
+        # Dernier jour où le mode jour a été atteint : une nuit tombée ensuite
+        # (soir sombre dans la plage) n'annonce plus d'ouverture avant demain.
+        self._opened_on: date | None = None
         self._heat = False
         # Journée froide (bêta), d'après la température actuelle (None : pas
         # encore évaluée), et ensoleillement confirmé de la façade.
@@ -332,7 +335,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             "sun_open": sun_open, "sun_close": sun_close, "cold_close": cold_close,
         }
 
-    def _upcoming(self, now: datetime) -> list[dict]:
+    def _upcoming(self, now: datetime, only: str | None = None) -> list[dict]:
         """Prochaine ouverture et prochaine fermeture prévues par la plage horaire.
 
         Avec un capteur de luminosité, l'heure d'ouverture est la plus précoce
@@ -340,6 +343,10 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         retarder l'ouverture ou avancer la fermeture. Aujourd'hui, l'ouverture
         au plus tôt tient compte de la confirmation du jour : déjà acquise, en
         cours, ou à commencer maintenant ; demain, c'est l'heure d'ouverture.
+        Une nuit tombée après le jour d'aujourd'hui ne rouvre que demain.
+
+        `only` restreint le résultat à l'action possible depuis l'état actuel :
+        "ouverture" quand les volets sont fermés, "fermeture" sinon.
         """
         lux = bool(self.opts.get(CONF_LUX_SENSOR))
         delay = timedelta(minutes=self.opts[CONF_LUX_DELAY])
@@ -352,7 +359,9 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             closing = datetime.combine(day.date(), w["close"], tzinfo=now.tzinfo)
             if opening >= closing:
                 continue  # Plage vide ce jour-là : les volets restent fermés.
-            if offset == 0 and lux:
+            if offset == 0 and not self._day and self._opened_on == now.date():
+                opening = None  # Nuit tombée après le jour : ouverture demain.
+            elif offset == 0 and lux:
                 if self._day and opening <= now:
                     opening = None  # Déjà ouverts : seule la fermeture reste.
                 else:
@@ -364,6 +373,8 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 ("ouverture", opening, w["sun_open"]),
                 ("fermeture", closing, w["sun_close"]),
             ):
+                if only not in (None, kind):
+                    continue
                 if when is not None and when > now and kind not in found:
                     found[kind] = {
                         "type": kind,
@@ -492,6 +503,9 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 )
             else:
                 reason = "en attente de luminosité suffisante"
+
+        if self._day:
+            self._opened_on = now.date()
 
         # Un passage nuit remet immédiatement le mode chaleur à zéro : la
         # protection thermique ne peut s'appliquer qu'en période de jour.
@@ -781,8 +795,13 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         "depuis": since.isoformat(),
                         "echeance": (since + delay).isoformat(),
                     }
-            # Prochains changements prévus par la plage horaire, pour les tableaux de bord.
-            details["prochains"] = self._upcoming(now)
+            # Prochain changement possible depuis l'état actuel, pour les tableaux
+            # de bord : l'ouverture si les volets sont fermés pour la nuit, la
+            # fermeture sinon. Sans décision établie, les deux sont annoncés.
+            only = None if rule in (RULE_WAITING, RULE_PAUSED) else (
+                "ouverture" if rule == RULE_NIGHT else "fermeture"
+            )
+            details["prochains"] = self._upcoming(now, only)
         return {
             "target": target, "rule": rule, "reason": reason, "blocked_by": blocked_by,
             "forecast_max": self._forecast_max,

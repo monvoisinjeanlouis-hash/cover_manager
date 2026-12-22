@@ -17,6 +17,7 @@ from custom_components.cover_manager.const import (
     DEFAULTS,
     RULE_DAY,
     RULE_NIGHT,
+    RULE_WAITING,
 )
 from custom_components.cover_manager.coordinator import CoverManagerCoordinator
 
@@ -42,6 +43,7 @@ class SunFixture(unittest.TestCase):
             _cold=False,
             _cold_sunny=None,
             _since={},
+            _opened_on=None,
             _sent={},
             _diag={},
             _rule_since=None,
@@ -260,15 +262,46 @@ class UpcomingTests(SunFixture):
         self.coordinator.opts[CONF_OPEN_TIME] = "21:00:00"
         self.assertEqual(self.upcoming(), [])
 
-    def test_result_exposes_upcoming_changes(self):
+    def announced(self, hour, minute=0):
+        """Changements annoncés par la carte après une évaluation à cette heure."""
+        self.at(hour, minute)
+        self.coordinator.covers = []
+        target, rule, _ = self.evaluate()
+        result = self.coordinator._result(target, rule, "", [], self.now)
+        return [(e["type"], e["heure"]) for e in result["details"]["prochains"]]
+
+    def test_open_covers_announce_only_the_closing(self):
+        self.assertEqual(self.announced(12), [("fermeture", "2026-12-02T17:00:00")])
+
+    def test_closed_covers_announce_only_the_opening(self):
+        self.assertEqual(self.announced(6), [("ouverture", "2026-12-02T08:30:00")])
+        self.assertEqual(self.announced(22), [("ouverture", "2026-12-03T08:30:00")])
+
+    def test_waiting_announces_both_changes(self):
         self.at(12)
         self.coordinator.covers = []
         self.evaluate()
-        result = self.coordinator._result(100, RULE_DAY, "", [], self.now)
+        result = self.coordinator._result(None, RULE_WAITING, "", [], self.now)
         self.assertEqual(
             [e["type"] for e in result["details"]["prochains"]],
             ["fermeture", "ouverture"],
         )
+
+    def test_dark_evening_announces_tomorrow_opening(self):
+        # Ouverts dans la journée, puis nuit confirmée par la lumière avant
+        # la fin de la plage : la prochaine ouverture est celle de demain.
+        self.coordinator.opts[CONF_LUX_SENSOR] = "sensor.lux"
+        self.coordinator.opts[CONF_LUX_DELAY] = 0
+        self.lux.state = "800"
+        self.assertEqual(self.announced(12)[0][0], "fermeture")
+        self.lux.state = "0"
+        self.assertEqual(self.announced(18), [("ouverture", "2026-12-03T07:00:00")])
+
+    def test_dark_morning_can_still_open_today(self):
+        # Matin sombre, jour pas encore atteint : l'ouverture reste possible.
+        self.coordinator.opts[CONF_LUX_SENSOR] = "sensor.lux"
+        self.lux.state = "0"
+        self.assertEqual(self.announced(9), [("ouverture", "2026-12-02T09:10:00")])
 
 
 class EarlyLightTests(SunFixture):

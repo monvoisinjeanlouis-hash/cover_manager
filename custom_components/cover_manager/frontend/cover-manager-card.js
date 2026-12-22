@@ -45,7 +45,7 @@ const LABELS = {
   entities: "Groupes (capteurs « Règle active »)",
   illustration: "Illustration",
   show_timeline: "Plage horaire du jour",
-  show_next: "Prochains changements",
+  show_next: "Prochain changement",
   show_covers: "Détail des volets",
 };
 const HELPERS = { entities: "Laisser vide pour afficher tous les groupes." };

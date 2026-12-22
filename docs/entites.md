@@ -20,7 +20,7 @@ Son état est la règle active : `paused`, `waiting`, `night`, `day`, `heat`, `c
 | `temperature_actuelle` | Température actuelle lue par le mode froid (sonde extérieure, sinon entité météo), ou `null` s'il est désactivé ou sans mesure. |
 | `regle_depuis` | Date et heure du dernier changement de règle ou de cible. |
 | `details` | Facteurs de la décision, vide en pause (voir ci-dessous). |
-| `prochains_changements` | Prochaine ouverture et prochaine fermeture prévues, chacune avec `type` (`ouverture` ou `fermeture`), `heure`, `cible`, `soleil` (heure ajustée au lever ou au coucher) et `selon_luminosite` (heure indicative, la luminosité décide) ; vide en pause. |
+| `prochains_changements` | Prochain changement possible depuis l'état actuel : l'ouverture si les volets sont fermés pour la nuit, la fermeture sinon (les deux en attente de confirmation au démarrage), chacune avec `type` (`ouverture` ou `fermeture`), `heure`, `cible`, `soleil` (heure ajustée au lever ou au coucher) et `selon_luminosite` (heure indicative, la luminosité décide) ; vide en pause. |
 | `volets` | Pour chaque volet : `entity_id`, `position`, dernière cible mémorisée (`cible_memorisee`) et `statut` : `a_la_cible`, `ordre_envoye`, `en_mouvement`, `deplace_manuellement`, `fermeture_bloquee`, `indisponible`, `sans_ordre`, `position_non_geree`, `non_verifiable` ou `en_attente`. |
 
 Les attributs `regle_depuis`, `details`, `volets` et `prochains_changements` servent au diagnostic en direct et ne sont pas enregistrés dans l'historique.
