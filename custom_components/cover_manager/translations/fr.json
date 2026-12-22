@@ -38,6 +38,7 @@
           "cold_open_enabled": "Froid (bêta) : activer la plage d'ouverture garantie",
           "cold_open_start": "Froid (bêta) : début de l'ouverture garantie",
           "cold_open_end": "Froid (bêta) : fin de l'ouverture garantie",
+          "cold_lux": "Froid (bêta) : seuil de soleil (lux, facultatif)",
           "azimuth_min": "Azimut solaire min de la façade",
           "azimuth_max": "Azimut solaire max de la façade",
           "window_sensors": "Capteurs d'ouverture (bloquent la fermeture)",
@@ -50,6 +51,7 @@
           "sun_mode": "Méthode jour/nuit par le soleil, utilisée seulement si aucun capteur de luminosité n'est choisi. Sans les deux, seuls les horaires comptent.",
           "inherit_schedule": "Les réglages communs se modifient dans le panneau « Gestion des volets ». Une section héritée remplace les réglages du groupe correspondants ; l'azimut et les capteurs d'ouverture restent propres au groupe.",
           "outdoor_temp_sensor": "Facultative. Prioritaire sur la température actuelle de l'entité météo, qui prend le relais si la sonde est indisponible.",
+          "cold_lux": "Facultatif, nécessite un capteur de luminosité. Au-dessus de ce seuil, le ciel est jugé ensoleillé à la place de l'entité météo (soleil perdu sous 70 % du seuil) ; le soleil doit toujours être sur la façade et chaque changement doit durer 15 min.",
           "cold_threshold": "Bêta. Tant que la température actuelle est sous ce seuil (changement confirmé après 30 min, sortie 2 °C au-dessus) : fermeture au coucher du soleil (à la nuit tombée avec un capteur de luminosité) ; de jour, ouverture complète quand le soleil est sur la façade par ciel dégagé et, si elle est activée, pendant la plage d'ouverture garantie, volets fermés sinon."
         }
       }

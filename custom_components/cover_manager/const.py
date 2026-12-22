@@ -35,6 +35,9 @@ CONF_OUTDOOR_TEMP = "outdoor_temp_sensor"
 CONF_COLD_OPEN_ENABLED = "cold_open_enabled"
 CONF_COLD_OPEN_START = "cold_open_start"
 CONF_COLD_OPEN_END = "cold_open_end"
+# Seuil de luminosité facultatif qui signale le soleil en mode froid : avec le
+# capteur de luminosité, il remplace l'état du ciel donné par l'entité météo.
+CONF_COLD_LUX = "cold_lux"
 
 # Configuration commune : chaque groupe hérite, section par section, des
 # réglages centraux ou garde les siens. Le nom, les volets, l'orientation de la
@@ -53,7 +56,7 @@ INHERITABLE_SECTIONS = {
     CONF_INHERIT_HEAT: (
         CONF_WEATHER, CONF_HEAT_ENABLED, CONF_HEAT_THRESHOLD, CONF_HEAT_POSITION,
         CONF_MIN_ELEVATION, CONF_COLD_ENABLED, CONF_COLD_THRESHOLD, CONF_OUTDOOR_TEMP,
-        CONF_COLD_OPEN_ENABLED, CONF_COLD_OPEN_START, CONF_COLD_OPEN_END,
+        CONF_COLD_OPEN_ENABLED, CONF_COLD_OPEN_START, CONF_COLD_OPEN_END, CONF_COLD_LUX,
     ),
 }
 INHERITABLE_KEYS = frozenset(k for keys in INHERITABLE_SECTIONS.values() for k in keys)
@@ -100,6 +103,9 @@ COLD_MIN_ELEVATION = 5  # °
 SUNNY_CONDITIONS = frozenset({"sunny", "partlycloudy"})
 # Un changement d'ensoleillement doit durer pour éviter de réagir à chaque nuage.
 COLD_SUN_DELAY = 15  # minutes
+# Avec un seuil de luminosité, le soleil n'est perdu que sous cette fraction du
+# seuil : pas de battement quand la mesure oscille autour (voile nuageux).
+COLD_LUX_HYSTERESIS = 0.7
 
 # Les prévisions changent lentement : inutile d'interroger le service chaque minute.
 FORECAST_REFRESH = 30  # minutes entre deux lectures des prévisions

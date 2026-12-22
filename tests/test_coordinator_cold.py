@@ -10,6 +10,7 @@ from custom_components.cover_manager.const import (
     CONF_AZIMUTH_MIN,
     CONF_CLOSE_TIME,
     CONF_COLD_ENABLED,
+    CONF_COLD_LUX,
     CONF_COLD_OPEN_ENABLED,
     CONF_COLD_OPEN_END,
     CONF_COLD_OPEN_START,
@@ -186,6 +187,62 @@ class ColdDayTests(unittest.TestCase):
         self.now += timedelta(minutes=14)
         self.assertEqual(self.evaluate(), (100, RULE_COLD_SUN))
         self.now += timedelta(minutes=1)
+        self.assertEqual(self.evaluate(), (0, RULE_COLD))
+
+    def use_lux(self, value, threshold=20000):
+        self.coordinator.opts[CONF_LUX_SENSOR] = "sensor.lux"
+        self.coordinator.opts[CONF_COLD_LUX] = threshold
+        self.states["sensor.lux"] = SimpleNamespace(state=str(value))
+
+    def test_lux_threshold_replaces_cloudy_weather(self):
+        self.use_lux(25000)
+        self.weather.state = "cloudy"
+        self.assertEqual(self.evaluate(), (100, RULE_COLD_SUN))
+        self.assertEqual(self.coordinator._diag["froid"]["source_ciel"], "luminosite")
+
+    def test_lux_below_threshold_closes_despite_sunny_weather(self):
+        self.use_lux(8000)
+        target, rule, reason = self.coordinator._evaluate()
+        self.assertEqual((target, rule), (0, RULE_COLD))
+        self.assertIn("luminosité 8000 lx sous 20000 lx", reason)
+
+    def test_lux_threshold_still_requires_sun_on_facade(self):
+        self.use_lux(50000)
+        self.coordinator.opts[CONF_AZIMUTH_MIN] = 300
+        self.coordinator.opts[CONF_AZIMUTH_MAX] = 60  # façade nord
+        self.assertEqual(self.evaluate(), (0, RULE_COLD))
+
+    def test_lux_hysteresis_keeps_sunshine_until_seventy_percent(self):
+        self.coordinator.opts[CONF_COLD_OPEN_ENABLED] = False
+        self.use_lux(25000)
+        self.assertEqual(self.evaluate(), (100, RULE_COLD_SUN))
+        self.states["sensor.lux"].state = "15000"  # sous le seuil, au-dessus de 14 000
+        self.now += timedelta(minutes=30)
+        self.assertEqual(self.evaluate(), (100, RULE_COLD_SUN))
+        self.assertNotIn("cold_sun", self.coordinator._since)
+        self.states["sensor.lux"].state = "13000"
+        self.now += timedelta(minutes=1)
+        self.assertEqual(self.evaluate(), (100, RULE_COLD_SUN))
+        self.now += timedelta(minutes=15)
+        self.assertEqual(self.evaluate(), (0, RULE_COLD))
+        # Fermé : il faut de nouveau atteindre le seuil complet, pendant 15 min.
+        self.states["sensor.lux"].state = "18000"
+        self.now += timedelta(minutes=20)
+        self.assertEqual(self.evaluate(), (0, RULE_COLD))
+        self.states["sensor.lux"].state = "21000"
+        self.now += timedelta(minutes=1)
+        self.assertEqual(self.evaluate(), (0, RULE_COLD))
+        self.now += timedelta(minutes=15)
+        self.assertEqual(self.evaluate(), (100, RULE_COLD_SUN))
+
+    def test_unavailable_lux_falls_back_to_weather(self):
+        self.use_lux("unavailable")
+        self.assertEqual(self.evaluate(), (100, RULE_COLD_SUN))
+        self.assertEqual(self.coordinator._diag["froid"]["source_ciel"], "meteo")
+
+    def test_lux_sensor_without_threshold_keeps_weather(self):
+        self.use_lux(50000, threshold=None)
+        self.weather.state = "cloudy"
         self.assertEqual(self.evaluate(), (0, RULE_COLD))
 
     def test_short_cloud_is_ignored(self):

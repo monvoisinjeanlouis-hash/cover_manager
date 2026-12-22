@@ -69,6 +69,7 @@ def _options_fields(o: dict) -> dict:
         vol.Optional(CONF_COLD_OPEN_ENABLED, default=d(CONF_COLD_OPEN_ENABLED)): BooleanSelector(),
         vol.Optional(CONF_COLD_OPEN_START, default=d(CONF_COLD_OPEN_START)): TimeSelector(),
         vol.Optional(CONF_COLD_OPEN_END, default=d(CONF_COLD_OPEN_END)): TimeSelector(),
+        vol.Optional(CONF_COLD_LUX, description=_suggest(o, CONF_COLD_LUX)): _num(0, 200000, 100, "lx"),
         vol.Optional(CONF_AZIMUTH_MIN, default=d(CONF_AZIMUTH_MIN)): _num(0, 360, 1, "°"),
         vol.Optional(CONF_AZIMUTH_MAX, default=d(CONF_AZIMUTH_MAX)): _num(0, 360, 1, "°"),
         vol.Optional(CONF_WINDOW_SENSORS, description=_suggest(o, CONF_WINDOW_SENSORS)): EntitySelector(

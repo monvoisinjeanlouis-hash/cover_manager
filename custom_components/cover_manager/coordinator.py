@@ -20,6 +20,7 @@ from .const import *  # noqa: F403
 from .const import (
     COLD_HYSTERESIS,
     COLD_MIN_ELEVATION,
+    COLD_LUX_HYSTERESIS,
     COLD_SUN_DELAY,
     COLD_TEMP_DELAY,
     DATA_CENTRAL,
@@ -689,11 +690,24 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         ouverture complète, pour ne pas rester dans le noir. Sinon : volets
         fermés. Un changement d'ensoleillement doit se maintenir quelques
         minutes pour éviter de réagir à chaque nuage.
+
+        Avec un seuil de luminosité et un capteur de luminosité, le ciel est
+        jugé dégagé d'après la mesure plutôt que d'après l'entité météo : au
+        seuil ou au-dessus, et tant que les volets sont ouverts pour le
+        soleil, jusqu'à ``COLD_LUX_HYSTERESIS`` fois ce seuil. Si le capteur
+        est indisponible, l'entité météo prend le relais.
         """
         o = self.opts
         weather = self.hass.states.get(o.get(CONF_WEATHER) or "")
         condition = weather.state if weather is not None else None
-        clear = condition in SUNNY_CONDITIONS
+        lux_threshold = o.get(CONF_COLD_LUX) or None
+        lux = self._float(o.get(CONF_LUX_SENSOR)) if lux_threshold else None
+        lux_limit = None
+        if lux is not None:
+            lux_limit = lux_threshold * COLD_LUX_HYSTERESIS if self._cold_sunny else lux_threshold
+            clear = lux >= lux_limit
+        else:
+            clear = condition in SUNNY_CONDITIONS
         az = el = None
         facing = False
         if sun is not None:
@@ -713,6 +727,12 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         open_start, open_end, in_open = self._cold_open(now)
         self._diag["froid"].update(
             meteo=condition, ciel_degage=clear,
+            source_ciel="luminosite" if lux is not None else "meteo",
+            luminosite=None if lux is None else round(lux),
+            seuil_soleil=lux_threshold,
+            seuil_soleil_sortie=(
+                None if lux_threshold is None else round(lux_threshold * COLD_LUX_HYSTERESIS)
+            ),
             azimut=None if az is None else round(az),
             elevation=None if el is None else round(el),
             azimut_min=o[CONF_AZIMUTH_MIN], azimut_max=o[CONF_AZIMUTH_MAX],
@@ -727,9 +747,10 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         )
         temp = self._diag["froid"].get("temperature")
         _LOGGER.debug(
-            "%s : mode froid (température %s °C), météo=%s, azimut=%s°, élévation=%s°, "
-            "dans l'axe=%s, ensoleillé mesuré=%s, retenu=%s",
-            self.entry.title, temp, condition, az, el, facing, sunny, self._cold_sunny,
+            "%s : mode froid (température %s °C), météo=%s, luminosité=%s (seuil %s), "
+            "azimut=%s°, élévation=%s°, dans l'axe=%s, ensoleillé mesuré=%s, retenu=%s",
+            self.entry.title, temp, condition, lux, lux_limit, az, el, facing, sunny,
+            self._cold_sunny,
         )
         head = "froid (" + (
             f"{temp:.0f} °C" if temp is not None else "température indisponible"
@@ -741,7 +762,9 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 100, RULE_COLD_OPEN,
                 f"{head}, plage d'ouverture garantie ({open_start:%H:%M}–{open_end:%H:%M})",
             )
-        if not clear:
+        if not clear and lux is not None:
+            why = f"luminosité {lux:.0f} lx sous {lux_limit:.0f} lx"
+        elif not clear:
             why = f"ciel couvert ({condition})" if condition else "météo inconnue"
         elif not facing:
             why = "façade à l'ombre"

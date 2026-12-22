@@ -13,6 +13,7 @@ Section **Météo et soleil**, bloc **Journée froide (bêta)** (désactivé par
 | Prévisions météo | — | Entité `weather`. **Obligatoire**, même avec une sonde : elle donne l'état du ciel et la température de secours. |
 | Seuil de froid | `6 °C` | Température **actuelle** à partir de laquelle (et en dessous) le mode froid s'active. |
 | Sonde de température extérieure | aucune | Capteur `sensor` de classe `temperature`, facultatif. Prioritaire sur la température de l'entité météo. |
+| Seuil de soleil | aucun | Facultatif, nécessite un [capteur de luminosité](horaires-jour-nuit.md). Luminosité (en lux) à partir de laquelle le ciel est jugé ensoleillé, à la place de l'état de l'entité météo. |
 | Ouverture garantie | activée | Plage pendant laquelle les volets restent ouverts, même sans soleil. |
 | Ouverture garantie : début / fin | `11:00` – `15:00` | Horaires de cette plage. |
 
@@ -42,7 +43,7 @@ Quand la température remonte, le panneau annonce l'heure de fin du mode froid s
 
 ```mermaid
 flowchart TD
-    A{"Soleil sur la façade et ciel dégagé ?<br>(azimut dans la plage de la façade, élévation ≥ 5°,<br>météo sunny ou partlycloudy, confirmé pendant 15 min)"} -- Oui --> S["Froid ensoleillé (cold_sun) : cible 100 %"]
+    A{"Soleil sur la façade et ciel dégagé ?<br>(azimut dans la plage de la façade, élévation ≥ 5°,<br>météo sunny ou partlycloudy, ou luminosité ≥ seuil de soleil,<br>confirmé pendant 15 min)"} -- Oui --> S["Froid ensoleillé (cold_sun) : cible 100 %"]
     A -- Non --> B{"Dans la plage d'ouverture garantie ?<br>(11:00–15:00 par défaut, si activée)"}
     B -- Oui --> O["Froid, plage ouverte (cold_open) : cible 100 %"]
     B -- Non --> C["Froid, fermé (cold) : cible 0 %"]
@@ -52,6 +53,7 @@ flowchart TD
 
 - **Soir** : sans capteur de luminosité, la fermeture est avancée au **coucher du soleil** si l'heure de fermeture est plus tardive ; avec le suivi du soleil, le décalage au coucher s'applique. Avec un capteur de luminosité, celui-ci reste **prioritaire** : les volets se ferment à la nuit tombée (luminosité sous le seuil de fermeture pendant le délai de confirmation), au plus tard à l'heure de fermeture. L'ouverture du matin n'est jamais retardée.
 - **Soleil sur la façade** : azimut dans la plage de la façade et élévation d'au moins `5°`. Ce minimum est plus bas que celui de la protection chaleur : le soleil d'hiver est bas et entre loin dans les pièces. Le ciel est jugé dégagé quand l'entité météo est à l'état `sunny` ou `partlycloudy`.
+- **Seuil de soleil (facultatif)** : avec un capteur de luminosité, ce seuil remplace l'état du ciel donné par l'entité météo, souvent trop général pour une maison donnée. Le ciel est jugé dégagé quand la luminosité atteint le seuil ; une fois les volets ouverts pour le soleil, il ne l'est plus que sous **70 % du seuil** (par exemple `20 000 lx` / `14 000 lx`), pour ne pas battre quand la mesure oscille. Le soleil doit toujours être sur la façade, et la confirmation de 15 minutes s'applique. Si le capteur est indisponible, l'entité météo prend le relais. Repère : un plein soleil d'hiver donne plusieurs dizaines de milliers de lux, un ciel couvert quelques milliers ; observez l'historique de votre capteur pour choisir.
 - **Changement d'ensoleillement** : un passage du soleil à l'ombre, ou l'inverse, doit durer **15 minutes**. Un nuage passager ne fait pas bouger les volets. Le premier passage de la journée s'applique immédiatement.
 - **Plage d'ouverture garantie** : les volets restent ouverts même si le capteur de luminosité indique la nuit (orage, ciel très sombre), tant que l'on est dans la plage horaire. Désactivée, seuls les rayons du soleil sur la façade ouvrent les volets.
 - **Sinon** : les volets sont fermés, y compris le matin entre l'heure d'ouverture et le début de la plage garantie si le soleil n'est pas sur la façade.

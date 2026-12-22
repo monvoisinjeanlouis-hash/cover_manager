@@ -106,7 +106,7 @@ En mode froid, la cible est choisie ainsi :
 
 ```mermaid
 flowchart TD
-    A{"Soleil sur la façade et ciel dégagé ?<br>(élévation ≥ 5°, météo sunny ou partlycloudy,<br>changement confirmé pendant 15 min)"} -- Oui --> S["Froid ensoleillé (cold_sun) : 100 %"]
+    A{"Soleil sur la façade et ciel dégagé ?<br>(élévation ≥ 5°, météo sunny ou partlycloudy<br>ou luminosité ≥ seuil de soleil,<br>changement confirmé pendant 15 min)"} -- Oui --> S["Froid ensoleillé (cold_sun) : 100 %"]
     A -- Non --> B{"Dans la plage d'ouverture garantie ?"}
     B -- Oui --> O["Froid, plage ouverte (cold_open) : 100 %"]
     B -- Non --> C["Froid, fermé (cold) : 0 %"]

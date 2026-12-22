@@ -38,6 +38,7 @@
           "cold_open_enabled": "Cold (beta): enable the guaranteed open window",
           "cold_open_start": "Cold (beta): guaranteed open window start",
           "cold_open_end": "Cold (beta): guaranteed open window end",
+          "cold_lux": "Cold (beta): sunshine threshold (lux, optional)",
           "azimuth_min": "Facade min sun azimuth",
           "azimuth_max": "Facade max sun azimuth",
           "window_sensors": "Door/window sensors (block closing)",
@@ -50,6 +51,7 @@
           "sun_mode": "Day/night method based on the sun, used only when no illuminance sensor is selected. Without either, only the schedule applies.",
           "inherit_schedule": "Shared settings are edited in the \"Cover management\" panel. An inherited section replaces the group's matching settings; azimuth and opening sensors stay specific to the group.",
           "outdoor_temp_sensor": "Optional. Takes priority over the weather entity's current temperature, which is used whenever the sensor is unavailable.",
+          "cold_lux": "Optional, requires a light sensor. Above this threshold the sky counts as sunny instead of using the weather entity (sunshine lost below 70% of the threshold); the sun must still be on the facade and each change must last 15 min.",
           "cold_threshold": "Beta. While the current temperature is below this threshold (changes confirmed after 30 min, ends 2 °C above): close at sunset (at nightfall with a light sensor); by day, fully open while the sun is on the facade under a clear sky and, when enabled, during the guaranteed open window, closed otherwise. Hot days keep priority."
         }
       }

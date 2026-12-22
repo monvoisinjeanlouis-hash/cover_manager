@@ -92,9 +92,9 @@ const SECTIONS = [
       },
       {
         title: "Journée froide (bêta)", icon: "mdi:snowflake", tone: "blue", toggle: "cold_enabled",
-        keys: ["cold_threshold", "outdoor_temp_sensor", "cold_open_enabled", "cold_open_start", "cold_open_end"],
+        keys: ["cold_threshold", "outdoor_temp_sensor", "cold_lux", "cold_open_enabled", "cold_open_start", "cold_open_end"],
         description: "Tant que la température actuelle est sous le seuil, les volets s'ouvrent en grand quand le soleil est sur la façade "
-          + "par ciel dégagé et, si elle est activée, pendant la plage d'ouverture garantie (même par temps sombre) ; sinon ils restent fermés. "
+          + "par ciel dégagé (ou, avec un seuil de soleil, quand le capteur de luminosité le dépasse) et, si elle est activée, pendant la plage d'ouverture garantie (même par temps sombre) ; sinon ils restent fermés. "
           + "Ils se ferment au coucher du soleil, ou à la nuit tombée si un capteur de luminosité est configuré. Le mode froid prend fin 2 °C au-dessus du seuil ; chaque changement doit durer 30 min. "
           + "La température vient de la sonde extérieure si elle est choisie, sinon de l'entité météo, obligatoire dans tous les cas.",
       },
@@ -109,6 +109,9 @@ const SECTIONS = [
       { key: "min_elevation", label: "Élévation solaire minimale", type: "number", min: 0, max: 90, step: 1, unit: "°" },
       { key: "cold_threshold", label: "Seuil de froid", type: "number", min: -20, max: 15, step: 0.5, unit: "°C actuels" },
       { key: "outdoor_temp_sensor", label: "Sonde de température extérieure (facultative)", type: "entity", domain: "sensor", deviceClass: "temperature" },
+      // Remplace l'état du ciel de l'entité météo ; sans effet sans capteur de luminosité.
+      { key: "cold_lux", label: "Seuil de soleil", type: "number", min: 0, max: 200000, step: 100, unit: "lx",
+        hint: "Facultatif, avec un capteur de luminosité" },
       // Plage garantie facultative : ses horaires sont grisés quand elle est désactivée.
       { key: "cold_open_enabled", label: "Ouverture garantie", type: "boolean", rerender: true },
       { key: "cold_open_start", label: "Ouverture garantie : début", type: "time", requires: "cold_open_enabled" },
@@ -1107,7 +1110,10 @@ class CoverManagerPanel extends HTMLElement {
           "Fermeture avancée au coucher du soleil",
           f.plage_ouverte ? `Ouverture garantie ${f.plage_ouverte}${f.dans_plage_ouverte ? " (en cours)" : ""}`
             : measured ? "Ouverture garantie désactivée" : "",
-          measured ? `Météo : ${f.meteo ?? "inconnue"} (ciel dégagé : ${yes(f.ciel_degage)})` : "",
+          measured && f.source_ciel === "luminosite"
+            ? `Luminosité : ${f.luminosite} lx (soleil au-dessus de ${f.seuil_soleil} lx, perdu sous ${f.seuil_soleil_sortie} lx)`
+            : measured ? `Météo : ${f.meteo ?? "inconnue"} (ciel dégagé : ${yes(f.ciel_degage)})`
+              + (f.seuil_soleil ? " · capteur de luminosité indisponible" : "") : "",
           measured ? sunLine(f) : "",
           f.changement_prevu ? `Changement à ${this._time(f.changement_prevu)} si l'ensoleillement se maintient` : "",
         ],
