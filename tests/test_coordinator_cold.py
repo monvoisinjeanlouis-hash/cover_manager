@@ -14,6 +14,7 @@ from custom_components.cover_manager.const import (
     CONF_COLD_OPEN_END,
     CONF_COLD_OPEN_START,
     CONF_HEAT_THRESHOLD,
+    CONF_LUX_DELAY,
     CONF_LUX_SENSOR,
     CONF_COLD_THRESHOLD,
     CONF_OPEN_TIME,
@@ -313,6 +314,34 @@ class ColdDayTests(unittest.TestCase):
         self.assertEqual((target, rule), (0, RULE_NIGHT))
         self.assertIn("(journée froide)", reason)
         self.assertTrue(self.coordinator._diag["plage_horaire"]["fermeture_froid"])
+
+    def test_lux_sensor_has_priority_over_cold_sunset(self):
+        # Avec un capteur, le coucher du soleil n'avance pas la fermeture :
+        # il fait encore clair à 17:05, les volets suivent la règle de jour.
+        self.coordinator.opts[CONF_LUX_SENSOR] = "sensor.lux"
+        self.states["sensor.lux"] = SimpleNamespace(state="800")
+        self.weather.state = "cloudy"
+        self.now = self.now.replace(hour=17, minute=5)
+        target, rule, reason = self.coordinator._evaluate()
+        self.assertEqual(rule, RULE_COLD)
+        self.assertNotIn("(journée froide)", reason)
+        self.assertFalse(self.coordinator._diag["plage_horaire"]["fermeture_froid"])
+        self.assertEqual(self.coordinator._diag["plage_horaire"]["fermeture"], "20:00")
+
+    def test_lux_night_holds_cold_mode_until_tomorrow(self):
+        self.coordinator.opts[CONF_LUX_SENSOR] = "sensor.lux"
+        self.coordinator.opts[CONF_LUX_DELAY] = 0
+        lux = SimpleNamespace(state="800")
+        self.states["sensor.lux"] = lux
+        self.evaluate()
+        lux.state = "0"
+        self.now = self.now.replace(hour=17, minute=30)
+        self.assertEqual(self.evaluate()[1], RULE_NIGHT)
+        self.set_temperature(10)
+        self.now += timedelta(hours=1)
+        self.assertEqual(self.evaluate()[1], RULE_NIGHT)
+        self.assertTrue(self.coordinator._cold)
+        self.assertTrue(self.coordinator._diag["froid"]["maintien_soir"])
 
     def test_mild_day_keeps_configured_closing_time(self):
         self.set_temperature(12)

@@ -50,7 +50,7 @@
           "sun_mode": "Day/night method based on the sun, used only when no illuminance sensor is selected. Without either, only the schedule applies.",
           "inherit_schedule": "Shared settings are edited in the \"Cover management\" panel. An inherited section replaces the group's matching settings; azimuth and opening sensors stay specific to the group.",
           "outdoor_temp_sensor": "Optional. Takes priority over the weather entity's current temperature, which is used whenever the sensor is unavailable.",
-          "cold_threshold": "Beta. While the current temperature is below this threshold (changes confirmed after 30 min, ends 2 °C above): close at sunset; by day, fully open while the sun is on the facade under a clear sky and, when enabled, during the guaranteed open window, closed otherwise. Hot days keep priority."
+          "cold_threshold": "Beta. While the current temperature is below this threshold (changes confirmed after 30 min, ends 2 °C above): close at sunset (at nightfall with a light sensor); by day, fully open while the sun is on the facade under a clear sky and, when enabled, during the guaranteed open window, closed otherwise. Hot days keep priority."
         }
       }
     }

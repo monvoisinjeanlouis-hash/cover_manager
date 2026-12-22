@@ -301,9 +301,11 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         soleil (décalés) resserrent la plage : on ouvre au plus tard des deux
         heures d'ouverture et on ferme au plus tôt des deux heures de fermeture.
 
-        Une journée froide (`cold`) avance la fermeture au coucher du soleil,
-        quelle que soit la méthode jour/nuit : après le coucher, le vitrage ne
-        fait plus que perdre de la chaleur. L'ouverture n'est jamais retardée.
+        Sans capteur de luminosité, une journée froide (`cold`) avance la
+        fermeture au coucher du soleil : après le coucher, le vitrage ne fait
+        plus que perdre de la chaleur. Avec un capteur, la luminosité reste
+        prioritaire : elle ferme à la nuit tombée. L'ouverture n'est jamais
+        retardée.
         """
         o = self.opts
         # Les jours 5 et 6 représentent samedi et dimanche.
@@ -325,7 +327,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             if sunset is not None and sunset < close_t:
                 close_t, sun_close = sunset, True
         cold_close = False
-        if cold:
+        if cold and not o.get(CONF_LUX_SENSOR):
             offset = o[CONF_SUNSET_OFFSET] if o.get(CONF_SUN_MODE) else 0
             sunset = self._sun_time("sunset", offset, when)
             if sunset is not None and sunset < close_t:
@@ -620,8 +622,9 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         Entrée à la température seuil ou en dessous, sortie au-dessus du seuil
         plus l'hystérésis. Un changement doit se maintenir ``COLD_TEMP_DELAY``
         minutes, sauf à la première évaluation, adoptée directement. Une mesure
-        manquante ne change rien. Une fois les volets fermés au coucher du
-        soleil, le mode froid est maintenu jusqu'au lendemain : un redoux du
+        manquante ne change rien. Une fois les volets fermés pour le soir
+        (coucher du soleil, ou nuit tombée avec un capteur de luminosité), le
+        mode froid est maintenu jusqu'au lendemain : un redoux du
         soir ne les rouvre pas. Retourne les détails pour le diagnostic.
         """
         o = self.opts
@@ -668,7 +671,13 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         }
 
     def _after_cold_close(self, now: datetime) -> bool:
-        """Vrai après la fermeture avancée au coucher du soleil d'une journée froide."""
+        """Vrai après la fermeture du soir d'une journée froide.
+
+        Avec un capteur de luminosité : une fois la nuit tombée après le jour
+        d'aujourd'hui. Sans capteur : après le coucher du soleil.
+        """
+        if self.opts.get(CONF_LUX_SENSOR):
+            return not self._day and self._opened_on == now.date()
         window = self._window(now, cold=True)
         return window["cold_close"] and now.time() >= window["close"]
 

@@ -9,7 +9,7 @@ Les volets ne peuvent être ouverts qu'entre l'**heure d'ouverture** et l'**heur
 - Le samedi et le dimanche, les horaires du **week-end** remplacent individuellement les horaires de la semaine lorsqu'ils sont renseignés.
 - L'heure d'ouverture est incluse dans la plage, l'heure de fermeture en est exclue.
 - La plage doit commencer et finir le même jour.
-- Une [journée froide](froid.md) avance la fermeture au coucher du soleil.
+- Sans capteur de luminosité, une [journée froide](froid.md) avance la fermeture au coucher du soleil. Avec un capteur, la luminosité reste prioritaire.
 
 ## Choisir une méthode jour / nuit
 

@@ -95,7 +95,7 @@ const SECTIONS = [
         keys: ["cold_threshold", "outdoor_temp_sensor", "cold_open_enabled", "cold_open_start", "cold_open_end"],
         description: "Tant que la température actuelle est sous le seuil, les volets s'ouvrent en grand quand le soleil est sur la façade "
           + "par ciel dégagé et, si elle est activée, pendant la plage d'ouverture garantie (même par temps sombre) ; sinon ils restent fermés. "
-          + "Ils se ferment au coucher du soleil. Le mode froid prend fin 2 °C au-dessus du seuil ; chaque changement doit durer 30 min. "
+          + "Ils se ferment au coucher du soleil, ou à la nuit tombée si un capteur de luminosité est configuré. Le mode froid prend fin 2 °C au-dessus du seuil ; chaque changement doit durer 30 min. "
           + "La température vient de la sonde extérieure si elle est choisie, sinon de l'entité météo, obligatoire dans tous les cas.",
       },
     ],

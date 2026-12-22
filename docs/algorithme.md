@@ -32,7 +32,7 @@ Les capteurs d'ouverture ne changent pas la cible : ils bloquent son application
 flowchart TD
     A{"Automatisme actif ?"} -- Non --> P["Pause : aucune cible, aucun ordre"]
     A -- Oui --> F0["Mise à jour du mode froid<br>(température actuelle, hystérésis, 30 min)"]
-    F0 --> B{"Dans la plage horaire ?<br>(resserrée au lever/coucher du soleil si l'option est active sans capteur ;<br>fermeture au coucher du soleil en mode froid)"}
+    F0 --> B{"Dans la plage horaire ?<br>(resserrée au lever/coucher du soleil si l'option est active sans capteur ;<br>fermeture au coucher du soleil en mode froid sans capteur)"}
     B -- Non --> N["Nuit : cible 0 %"]
     B -- Oui --> C{"État jour / nuit ?"}
     C -- "Non initialisé" --> S{"Capteur de luminosité configuré ?"}
@@ -65,7 +65,7 @@ flowchart TD
 
 1. Heures d'ouverture et de fermeture, remplacées le week-end par les horaires du week-end s'ils sont renseignés.
 2. Avec le suivi du soleil (sans capteur de luminosité) : ouverture au plus tard du lever décalé et de l'heure d'ouverture, fermeture au plus tôt du coucher décalé et de l'heure de fermeture.
-3. En mode froid : fermeture avancée au coucher du soleil (décalé si le suivi du soleil est actif), quelle que soit la méthode.
+3. En mode froid, sans capteur de luminosité : fermeture avancée au coucher du soleil (décalé si le suivi du soleil est actif). Avec un capteur, la luminosité reste prioritaire et ferme à la nuit tombée.
 
 L'heure d'ouverture est incluse, l'heure de fermeture exclue.
 
@@ -143,6 +143,6 @@ flowchart TD
 | Hystérésis journée chaude | `2 °C` | Une révision de prévision qui rouvrirait les volets. |
 | Hystérésis mode froid | `2 °C` | Les allers-retours quand la température oscille autour du seuil. |
 | Confirmation du mode froid | `30 min` | Une variation passagère de température. |
-| Maintien du mode froid le soir | jusqu'au lendemain | Une réouverture après la fermeture au coucher du soleil. |
+| Maintien du mode froid le soir | jusqu'au lendemain | Une réouverture après la fermeture du soir (coucher du soleil, ou nuit tombée avec un capteur). |
 | Confirmation de l'ensoleillement | `15 min` | Un nuage passager en mode froid. |
 | Cible mémorisée par volet | — | Renvoyer un ordre identique, et écraser un déplacement manuel. |

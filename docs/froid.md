@@ -1,6 +1,6 @@
 # Journées froides (bêta)
 
-Par temps froid, l'essentiel de la chaleur se perd **la nuit** à travers les vitrages, alors que le soleil apporte de la chaleur gratuite le jour. Le mode froid ferme donc les volets dès le coucher du soleil, les ouvre en grand quand le soleil est sur la façade, et peut garantir une plage d'ouverture pour ne pas rester dans le noir.
+Par temps froid, l'essentiel de la chaleur se perd **la nuit** à travers les vitrages, alors que le soleil apporte de la chaleur gratuite le jour. Le mode froid ferme donc les volets dès le coucher du soleil (ou à la nuit tombée avec un capteur de luminosité), les ouvre en grand quand le soleil est sur la façade, et peut garantir une plage d'ouverture pour ne pas rester dans le noir.
 
 ![Mode froid : soleil sur la façade](screenshots/statut-froid-soleil.png)
 
@@ -31,7 +31,7 @@ Pour ne pas ouvrir et fermer les volets à chaque variation de température :
 | --- | --- |
 | **Hystérésis** | Le mode froid s'active au seuil ou en dessous, et ne prend fin qu'au-dessus du seuil plus `2 °C` (par exemple `6 °C` / `8 °C`). |
 | **Confirmation de 30 minutes** | L'entrée comme la sortie doivent se maintenir 30 minutes. Un retour passager de l'autre côté de la limite fait recommencer le délai. Au démarrage, la température actuelle est adoptée immédiatement. |
-| **Maintien le soir** | Une fois les volets fermés au coucher du soleil, le mode froid est conservé jusqu'au lendemain : un redoux du soir ne les rouvre pas. |
+| **Maintien le soir** | Une fois les volets fermés pour le soir (coucher du soleil, ou nuit tombée avec un capteur de luminosité), le mode froid est conservé jusqu'au lendemain : un redoux du soir ne les rouvre pas. |
 | **Mesure indisponible** | L'état déjà établi est conservé, sans confirmation en cours. |
 
 Quand la température remonte, le panneau annonce l'heure de fin du mode froid si elle se maintient :
@@ -50,7 +50,7 @@ flowchart TD
 
 ![Mode froid : ciel couvert, volets fermés](screenshots/statut-froid-ferme.png)
 
-- **Soir** : la fermeture est avancée au **coucher du soleil** si l'heure de fermeture est plus tardive, quelle que soit la méthode jour / nuit. Avec le suivi du soleil, le décalage au coucher s'applique. Un capteur de luminosité peut toujours fermer plus tôt un soir sombre. L'ouverture du matin n'est jamais retardée.
+- **Soir** : sans capteur de luminosité, la fermeture est avancée au **coucher du soleil** si l'heure de fermeture est plus tardive ; avec le suivi du soleil, le décalage au coucher s'applique. Avec un capteur de luminosité, celui-ci reste **prioritaire** : les volets se ferment à la nuit tombée (luminosité sous le seuil de fermeture pendant le délai de confirmation), au plus tard à l'heure de fermeture. L'ouverture du matin n'est jamais retardée.
 - **Soleil sur la façade** : azimut dans la plage de la façade et élévation d'au moins `5°`. Ce minimum est plus bas que celui de la protection chaleur : le soleil d'hiver est bas et entre loin dans les pièces. Le ciel est jugé dégagé quand l'entité météo est à l'état `sunny` ou `partlycloudy`.
 - **Changement d'ensoleillement** : un passage du soleil à l'ombre, ou l'inverse, doit durer **15 minutes**. Un nuage passager ne fait pas bouger les volets. Le premier passage de la journée s'applique immédiatement.
 - **Plage d'ouverture garantie** : les volets restent ouverts même si le capteur de luminosité indique la nuit (orage, ciel très sombre), tant que l'on est dans la plage horaire. Désactivée, seuls les rayons du soleil sur la façade ouvrent les volets.
@@ -105,7 +105,8 @@ Réglages : seuil `6 °C`, plage garantie `11:00` – `15:00`.
 | Ciel dégagé, soleil à 12° dans l'axe de la façade, 10:00 | **Froid ensoleillé**, cible `100 %` : 12° suffit, même sous l'élévation minimale de la chaleur. |
 | Le ciel se couvre à 15:30 pendant 10 minutes, puis se dégage | Aucun changement : il faut 15 minutes. |
 | Orage à 12:00, la luminosité passe sous le seuil de fermeture | Volets **ouverts** : plage d'ouverture garantie. |
-| Fermeture configurée à 22:00, 40 lx à 17:00, coucher du soleil à 17:12 | Fermeture à **17:12**, sans attendre la confirmation lumineuse. |
+| Sans capteur de luminosité, fermeture configurée à 22:00, coucher du soleil à 17:12 | Fermeture à **17:12**. |
+| Avec capteur de luminosité, fermeture configurée à 22:00, coucher du soleil à 17:12, luminosité sous le seuil à 17:25 | Fermeture à **17:25** plus le délai de confirmation : la luminosité est prioritaire sur le coucher du soleil. |
 | La température monte de 5 °C à 7 °C | Le mode froid continue ; il prend fin après 30 minutes au-dessus de 8 °C. |
 | 3 °C le matin, 9 °C dès 13:00 | Mode froid le matin, fonctionnement normal à partir de 13:30. |
 | 8 °C à 15:00, 5 °C à partir de 15:40 | Normal, puis mode froid à 16:10 : fermeture si le soleil n'est pas sur la façade. |

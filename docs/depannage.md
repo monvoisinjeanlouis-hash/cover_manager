@@ -20,7 +20,7 @@ Vérifiez que l'interrupteur **Journée chaude** est activé et qu'une entité m
 Vérifiez que l'interrupteur **Journée froide** est activé, qu'une **entité météo** est choisie (obligatoire, même avec une sonde) et que l'attribut `temperature_actuelle` est inférieur ou égal au seuil **depuis 30 minutes**. La tuile **Chaleur / froid** indique la température lue et sa source, et l'heure du changement en attente.
 
 **Le mode froid ne s'arrête pas.**
-Il ne prend fin qu'au-dessus du seuil plus `2 °C`, maintenu 30 minutes. Après la fermeture au coucher du soleil, il est conservé jusqu'au lendemain. Voir [Journées froides](froid.md#quand-le-mode-froid-sactive-t-il-).
+Il ne prend fin qu'au-dessus du seuil plus `2 °C`, maintenu 30 minutes. Après la fermeture du soir (coucher du soleil, ou nuit tombée avec un capteur de luminosité), il est conservé jusqu'au lendemain. Voir [Journées froides](froid.md#quand-le-mode-froid-sactive-t-il-).
 
 **En mode froid, les volets restent fermés malgré le soleil.**
 Le ciel doit être dégagé selon l'entité météo (`sunny` ou `partlycloudy`), le soleil dans la plage d'azimut de la façade et à au moins `5°` d'élévation, le tout pendant 15 minutes. La tuile **Chaleur / froid** détaille chacune de ces conditions.

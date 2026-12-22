@@ -8,7 +8,7 @@ Simple Cover Manager est une intégration personnalisée [Home Assistant](https:
 
 - **Ouvre le jour, ferme la nuit**, dans une plage horaire (différente le week-end si besoin), selon les horaires seuls, le lever et le coucher du soleil, ou un capteur de luminosité avec délai de confirmation.
 - **Protège de la chaleur** : un jour annoncé chaud, les volets se ferment partiellement dès que le soleil atteint la façade, avant que la pièce ne chauffe.
-- **Garde la chaleur l'hiver** (bêta) : quand il fait froid dehors, les volets s'ouvrent en grand au soleil, restent fermés le reste du temps et se ferment dès le coucher du soleil. Une plage d'ouverture garantie évite de rester dans le noir.
+- **Garde la chaleur l'hiver** (bêta) : quand il fait froid dehors, les volets s'ouvrent en grand au soleil, restent fermés le reste du temps et se ferment dès le coucher du soleil (ou à la nuit tombée avec un capteur de luminosité). Une plage d'ouverture garantie évite de rester dans le noir.
 - **Ne ferme jamais sur une porte ouverte** : une porte-fenêtre ouverte bloque toute fermeture.
 - **Respecte vos gestes** : un volet déplacé à la main garde sa position jusqu'au prochain changement de règle.
 - **Évite les allers-retours** : hystérésis et délais de confirmation sur la lumière, la température et l'ensoleillement.

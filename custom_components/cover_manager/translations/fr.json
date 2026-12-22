@@ -50,7 +50,7 @@
           "sun_mode": "Méthode jour/nuit par le soleil, utilisée seulement si aucun capteur de luminosité n'est choisi. Sans les deux, seuls les horaires comptent.",
           "inherit_schedule": "Les réglages communs se modifient dans le panneau « Gestion des volets ». Une section héritée remplace les réglages du groupe correspondants ; l'azimut et les capteurs d'ouverture restent propres au groupe.",
           "outdoor_temp_sensor": "Facultative. Prioritaire sur la température actuelle de l'entité météo, qui prend le relais si la sonde est indisponible.",
-          "cold_threshold": "Bêta. Tant que la température actuelle est sous ce seuil (changement confirmé après 30 min, sortie 2 °C au-dessus) : fermeture au coucher du soleil ; de jour, ouverture complète quand le soleil est sur la façade par ciel dégagé et, si elle est activée, pendant la plage d'ouverture garantie, volets fermés sinon."
+          "cold_threshold": "Bêta. Tant que la température actuelle est sous ce seuil (changement confirmé après 30 min, sortie 2 °C au-dessus) : fermeture au coucher du soleil (à la nuit tombée avec un capteur de luminosité) ; de jour, ouverture complète quand le soleil est sur la façade par ciel dégagé et, si elle est activée, pendant la plage d'ouverture garantie, volets fermés sinon."
         }
       }
     }

@@ -419,7 +419,7 @@ class CoverManagerCard extends HTMLElement {
         "mdi:snowflake",
         `Froid${cold.temperature != null ? ` · ${Math.round(cold.temperature)} °C` : ""}${cold.facade_ensoleillee ? " · soleil sur la façade" : ""}`,
         RULES.cold.color,
-        `Seuil ${cold.seuil} °C (température actuelle) · fermeture au coucher du soleil${cold.plage_ouverte ? ` · ouvert ${cold.plage_ouverte}` : ""}`,
+        `Seuil ${cold.seuil} °C (température actuelle) · fermeture ${d.luminosite ? "à la nuit (luminosité)" : "au coucher du soleil"}${cold.plage_ouverte ? ` · ouvert ${cold.plage_ouverte}` : ""}`,
       ));
     }
     return chips.length ? `<div class="chips">${chips.join("")}</div>` : "";
