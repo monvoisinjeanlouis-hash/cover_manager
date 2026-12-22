@@ -18,19 +18,12 @@ from homeassistant.util import dt as dt_util
 
 from .const import *  # noqa: F403
 from .const import (
-    COLD_HYSTERESIS,
-    COLD_MIN_ELEVATION,
-    COLD_LUX_HYSTERESIS,
-    COLD_SUN_DELAY,
-    COLD_TEMP_DELAY,
     DATA_CENTRAL,
     DEFAULTS,
+    ADVANCED_KEYS,
     DOMAIN,
-    FORECAST_REFRESH,
     FORECAST_RETRY,
-    HEAT_HYSTERESIS,
     INHERITABLE_SECTIONS,
-    SUNNY_CONDITIONS,
 )
 
 # Un ordre envoyé récemment explique qu'un volet ne soit pas encore à la cible.
@@ -46,8 +39,13 @@ def resolve_options(own: dict, central: dict) -> dict:
     Une section héritée remplace entièrement celle du groupe : une option
     facultative absente de la configuration commune (capteur, horaires du
     week-end…) est aussi absente du résultat.
+
+    Les réglages avancés sont globaux : ils viennent toujours de la
+    configuration commune, quelles que soient les options du groupe.
     """
     result = {**DEFAULTS, **own}
+    for key in ADVANCED_KEYS:
+        result[key] = central.get(key, DEFAULTS[key])
     for flag, keys in INHERITABLE_SECTIONS.items():
         if not own.get(flag):
             continue
@@ -233,7 +231,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
     # -------------------------------------------------------- prévisions
     async def _async_refresh_forecast(self, now: datetime) -> None:
-        """Lit la température maximale prévue aujourd'hui, au plus toutes les 30 min.
+        """Lit la température maximale prévue aujourd'hui, à l'intervalle réglé (30 min par défaut).
 
         Le résultat est mis en cache : ``_evaluate`` reste synchrone, et une
         prévision momentanément illisible conserve la dernière valeur du jour.
@@ -249,7 +247,10 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             self._forecast_fetched = None
         if not weather:
             return
-        refresh = FORECAST_RETRY if weather in self._sensor_problems else FORECAST_REFRESH
+        refresh = (
+            FORECAST_RETRY if weather in self._sensor_problems
+            else self.opts[CONF_FORECAST_REFRESH]
+        )
         if self._forecast_fetched and now - self._forecast_fetched < timedelta(minutes=refresh):
             return
         self._forecast_fetched = now
@@ -530,7 +531,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         if fmax is None or not heat_enabled:
             self._heat = False
         elif self._heat:
-            self._heat = fmax >= o[CONF_HEAT_THRESHOLD] - HEAT_HYSTERESIS
+            self._heat = fmax >= o[CONF_HEAT_THRESHOLD] - o[CONF_HEAT_HYSTERESIS]
         else:
             self._heat = fmax >= o[CONF_HEAT_THRESHOLD]
         sun = self.hass.states.get("sun.sun")
@@ -621,8 +622,8 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         """Met à jour le mode froid d'après la température actuelle.
 
         Entrée à la température seuil ou en dessous, sortie au-dessus du seuil
-        plus l'hystérésis. Un changement doit se maintenir ``COLD_TEMP_DELAY``
-        minutes, sauf à la première évaluation, adoptée directement. Une mesure
+        plus l'hystérésis. Un changement doit se maintenir le délai de
+        confirmation réglé, sauf à la première évaluation, adoptée directement. Une mesure
         manquante ne change rien. Une fois les volets fermés pour le soir
         (coucher du soleil, ou nuit tombée avec un capteur de luminosité), le
         mode froid est maintenu jusqu'au lendemain : un redoux du
@@ -633,6 +634,8 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # fournit l'état du ciel, et la température si la sonde fait défaut.
         enabled = bool(o.get(CONF_COLD_ENABLED)) and bool(o.get(CONF_WEATHER))
         threshold = o[CONF_COLD_THRESHOLD]
+        exit_threshold = threshold + o[CONF_COLD_HYSTERESIS]
+        temp_delay = o[CONF_COLD_TEMP_DELAY]
         temp, source = self._current_temperature() if enabled else (None, None)
         held = False
         if not enabled:
@@ -642,7 +645,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             # Ni confirmation ni changement sans mesure.
             self._since.pop("cold_temp", None)
         else:
-            limit = threshold + COLD_HYSTERESIS if self._cold else threshold
+            limit = exit_threshold if self._cold else threshold
             wanted = temp <= limit
             if self._cold is None:
                 self._cold = wanted
@@ -651,7 +654,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             elif not wanted and self._after_cold_close(now):
                 held = True
                 self._since.pop("cold_temp", None)
-            elif self._sustained("cold_temp", True, COLD_TEMP_DELAY, now):
+            elif self._sustained("cold_temp", True, temp_delay, now):
                 self._cold = wanted
                 self._since.pop("cold_temp", None)
                 _LOGGER.debug(
@@ -662,12 +665,12 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         return {
             "temperature": temp, "source": source, "sonde": o.get(CONF_OUTDOOR_TEMP),
             "seuil": threshold,
-            "seuil_sortie": threshold + COLD_HYSTERESIS,
+            "seuil_sortie": exit_threshold,
             "journee_froide": bool(self._cold), "active": bool(o.get(CONF_COLD_ENABLED)),
             "maintien_soir": held,
             "changement_temperature": (
                 None if pending is None
-                else (pending + timedelta(minutes=COLD_TEMP_DELAY)).isoformat()
+                else (pending + timedelta(minutes=temp_delay)).isoformat()
             ),
         }
 
@@ -694,31 +697,34 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         Avec un seuil de luminosité et un capteur de luminosité, le ciel est
         jugé dégagé d'après la mesure plutôt que d'après l'entité météo : au
         seuil ou au-dessus, et tant que les volets sont ouverts pour le
-        soleil, jusqu'à ``COLD_LUX_HYSTERESIS`` fois ce seuil. Si le capteur
+        soleil, jusqu'au pourcentage réglé de ce seuil (hystérésis). Si le capteur
         est indisponible, l'entité météo prend le relais.
         """
         o = self.opts
         weather = self.hass.states.get(o.get(CONF_WEATHER) or "")
         condition = weather.state if weather is not None else None
         lux_threshold = o.get(CONF_COLD_LUX) or None
+        lux_exit = None if lux_threshold is None else lux_threshold * o[CONF_COLD_LUX_HYSTERESIS] / 100
+        min_elevation = o[CONF_COLD_MIN_ELEVATION]
+        sun_delay = o[CONF_COLD_SUN_DELAY]
         lux = self._float(o.get(CONF_LUX_SENSOR)) if lux_threshold else None
         lux_limit = None
         if lux is not None:
-            lux_limit = lux_threshold * COLD_LUX_HYSTERESIS if self._cold_sunny else lux_threshold
+            lux_limit = lux_exit if self._cold_sunny else lux_threshold
             clear = lux >= lux_limit
         else:
-            clear = condition in SUNNY_CONDITIONS
+            clear = condition in o[CONF_SUNNY_CONDITIONS]
         az = el = None
         facing = False
         if sun is not None:
             az, el, facing = self._sun_on_facade(sun)
-        sunny = clear and facing and el >= COLD_MIN_ELEVATION
+        sunny = clear and facing and el >= min_elevation
         if self._cold_sunny is None:
             # Premier passage de la journée : pas d'état antérieur à confirmer.
             self._cold_sunny = sunny
             self._since.pop("cold_sun", None)
         elif sunny != self._cold_sunny:
-            if self._sustained("cold_sun", True, COLD_SUN_DELAY, now):
+            if self._sustained("cold_sun", True, sun_delay, now):
                 self._cold_sunny = sunny
                 self._since.pop("cold_sun", None)
         else:
@@ -730,19 +736,17 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             source_ciel="luminosite" if lux is not None else "meteo",
             luminosite=None if lux is None else round(lux),
             seuil_soleil=lux_threshold,
-            seuil_soleil_sortie=(
-                None if lux_threshold is None else round(lux_threshold * COLD_LUX_HYSTERESIS)
-            ),
+            seuil_soleil_sortie=None if lux_exit is None else round(lux_exit),
             azimut=None if az is None else round(az),
             elevation=None if el is None else round(el),
             azimut_min=o[CONF_AZIMUTH_MIN], azimut_max=o[CONF_AZIMUTH_MAX],
-            elevation_min=COLD_MIN_ELEVATION,
+            elevation_min=min_elevation,
             soleil_mesure=sunny, facade_ensoleillee=self._cold_sunny,
             plage_ouverte=f"{open_start:%H:%M}–{open_end:%H:%M}" if open_start and open_end else None,
             dans_plage_ouverte=in_open,
             changement_prevu=(
                 None if pending is None
-                else (pending + timedelta(minutes=COLD_SUN_DELAY)).isoformat()
+                else (pending + timedelta(minutes=sun_delay)).isoformat()
             ),
         )
         temp = self._diag["froid"].get("temperature")

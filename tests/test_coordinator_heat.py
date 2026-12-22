@@ -9,7 +9,9 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from custom_components.cover_manager.const import (
+    CONF_FORECAST_REFRESH,
     CONF_HEAT_ENABLED,
+    CONF_HEAT_HYSTERESIS,
     CONF_HEAT_THRESHOLD,
     CONF_WEATHER,
     DEFAULTS,
@@ -119,6 +121,23 @@ class HeatAnticipationTests(unittest.IsolatedAsyncioTestCase):
         self.forecast[0]["temperature"] = 25.5
         self.now += timedelta(minutes=30)
         self.assertEqual((await self.update())["rule"], RULE_DAY)
+
+    async def test_custom_forecast_hysteresis(self):
+        self.coordinator.opts[CONF_HEAT_HYSTERESIS] = 0
+        await self.update()
+        self.forecast[0]["temperature"] = 27.5
+        self.now += timedelta(minutes=30)
+        self.assertEqual((await self.update())["rule"], RULE_DAY)
+
+    async def test_custom_forecast_refresh(self):
+        self.coordinator.opts[CONF_FORECAST_REFRESH] = 60
+        await self.update()
+        self.now += timedelta(minutes=59)
+        await self.update()
+        self.assertEqual(len(self.forecast_calls()), 1)
+        self.now += timedelta(minutes=1)
+        await self.update()
+        self.assertEqual(len(self.forecast_calls()), 2)
 
     async def test_forecast_is_cached_for_thirty_minutes(self):
         await self.update()

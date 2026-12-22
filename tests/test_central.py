@@ -2,6 +2,8 @@
 
 import inspect
 import unittest
+
+import voluptuous as vol
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -10,6 +12,7 @@ from homeassistant.config_entries import ConfigEntryState
 from custom_components.cover_manager import panel
 from custom_components.cover_manager.config_flow import _central_schema, _options_schema
 from custom_components.cover_manager.const import (
+    ADVANCED_KEYS,
     DATA_CENTRAL,
     DEFAULTS,
     DOMAIN,
@@ -79,6 +82,23 @@ class SchemaTests(unittest.TestCase):
         self.assertNotIn("azimuth_min", central)
         self.assertNotIn("covers", central)
 
+    def test_advanced_settings_always_come_from_central(self):
+        own = {"covers": ["cover.a"], "cold_temp_delay": 10}
+        resolved = resolve_options(own, {"cold_temp_delay": 45})
+        self.assertEqual(resolved["cold_temp_delay"], 45)
+        self.assertEqual(resolved["sunny_conditions"], DEFAULTS["sunny_conditions"])
+        # Sans valeur commune : la valeur par défaut, jamais celle du groupe.
+        self.assertEqual(resolve_options(own, {})["cold_temp_delay"], DEFAULTS["cold_temp_delay"])
+
+    def test_advanced_settings_belong_to_central_only(self):
+        group = {k.schema for k in _options_schema({}).schema}
+        central = _central_schema({})({})
+        for key in ADVANCED_KEYS:
+            self.assertNotIn(key, group)
+            self.assertEqual(central[key], DEFAULTS[key])
+        with self.assertRaises(vol.Invalid):
+            _options_schema({})({"covers": ["cover.a"], "cold_hysteresis": 1})
+
 
 class CentralWebSocketTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
@@ -128,6 +148,13 @@ class CentralWebSocketTests(unittest.IsolatedAsyncioTestCase):
         self.config_entries.async_schedule_reload.assert_called_once_with("a")
         result = self.connection.send_result.call_args.args[1]
         self.assertEqual(result["reloaded"], ["Salon"])
+
+    async def test_advanced_change_reloads_every_group(self):
+        await self.update_central({**CENTRAL, "cold_temp_delay": 10})
+        self.connection.send_error.assert_not_called()
+        self.assertEqual(self.hass.data[DATA_CENTRAL]["cold_temp_delay"], 10)
+        reloaded = [c.args[0] for c in self.config_entries.async_schedule_reload.call_args_list]
+        self.assertEqual(reloaded, ["a", "b"])
 
     async def test_update_rejects_invalid_values(self):
         await self.update_central({"open_time": "nope", "close_time": "21:00:00"})

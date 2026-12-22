@@ -12,11 +12,21 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
     TimeSelector,
 )
 
 from .const import *  # noqa: F403
-from .const import DEFAULTS, DOMAIN, INHERITABLE_KEYS, INHERITABLE_SECTIONS
+from .const import (
+    ADVANCED_KEYS,
+    CENTRAL_KEYS,
+    DEFAULTS,
+    DOMAIN,
+    INHERITABLE_SECTIONS,
+    WEATHER_CONDITIONS,
+)
 
 
 def _num(min_, max_, step=1, unit=None):
@@ -40,6 +50,9 @@ def _options_fields(o: dict) -> dict:
         vol.Required(CONF_COVERS, default=o.get(CONF_COVERS, [])): EntitySelector(
             EntitySelectorConfig(domain="cover", multiple=True)
         ),
+        # Orientation de la façade, propre au groupe.
+        vol.Optional(CONF_AZIMUTH_MIN, default=d(CONF_AZIMUTH_MIN)): _num(0, 360, 1, "°"),
+        vol.Optional(CONF_AZIMUTH_MAX, default=d(CONF_AZIMUTH_MAX)): _num(0, 360, 1, "°"),
         vol.Required(CONF_OPEN_TIME, default=d(CONF_OPEN_TIME)): TimeSelector(),
         vol.Required(CONF_CLOSE_TIME, default=d(CONF_CLOSE_TIME)): TimeSelector(),
         vol.Optional(CONF_OPEN_TIME_WE, description=_suggest(o, CONF_OPEN_TIME_WE)): TimeSelector(),
@@ -70,11 +83,23 @@ def _options_fields(o: dict) -> dict:
         vol.Optional(CONF_COLD_OPEN_START, default=d(CONF_COLD_OPEN_START)): TimeSelector(),
         vol.Optional(CONF_COLD_OPEN_END, default=d(CONF_COLD_OPEN_END)): TimeSelector(),
         vol.Optional(CONF_COLD_LUX, description=_suggest(o, CONF_COLD_LUX)): _num(0, 200000, 100, "lx"),
-        vol.Optional(CONF_AZIMUTH_MIN, default=d(CONF_AZIMUTH_MIN)): _num(0, 360, 1, "°"),
-        vol.Optional(CONF_AZIMUTH_MAX, default=d(CONF_AZIMUTH_MAX)): _num(0, 360, 1, "°"),
         vol.Optional(CONF_WINDOW_SENSORS, description=_suggest(o, CONF_WINDOW_SENSORS)): EntitySelector(
             EntitySelectorConfig(domain="binary_sensor", multiple=True)
         ),
+        # Réglages avancés, globaux : configuration commune uniquement.
+        vol.Optional(CONF_HEAT_HYSTERESIS, default=d(CONF_HEAT_HYSTERESIS)): _num(0, 10, 0.5, "°C"),
+        vol.Optional(CONF_COLD_HYSTERESIS, default=d(CONF_COLD_HYSTERESIS)): _num(0, 10, 0.5, "°C"),
+        vol.Optional(CONF_COLD_TEMP_DELAY, default=d(CONF_COLD_TEMP_DELAY)): _num(0, 240, 1, "min"),
+        vol.Optional(CONF_COLD_SUN_DELAY, default=d(CONF_COLD_SUN_DELAY)): _num(0, 120, 1, "min"),
+        vol.Optional(CONF_COLD_MIN_ELEVATION, default=d(CONF_COLD_MIN_ELEVATION)): _num(0, 45, 1, "°"),
+        vol.Optional(CONF_COLD_LUX_HYSTERESIS, default=d(CONF_COLD_LUX_HYSTERESIS)): _num(10, 100, 5, "%"),
+        vol.Optional(CONF_SUNNY_CONDITIONS, default=list(d(CONF_SUNNY_CONDITIONS))): SelectSelector(
+            SelectSelectorConfig(
+                options=list(WEATHER_CONDITIONS), multiple=True,
+                mode=SelectSelectorMode.LIST, translation_key="weather_condition",
+            )
+        ),
+        vol.Optional(CONF_FORECAST_REFRESH, default=d(CONF_FORECAST_REFRESH)): _num(5, 240, 1, "min"),
         # Sections héritées de la configuration commune (désactivé par défaut).
         **{
             vol.Optional(flag, default=o.get(flag, False)): BooleanSelector()
@@ -84,13 +109,16 @@ def _options_fields(o: dict) -> dict:
 
 
 def _options_schema(o: dict) -> vol.Schema:
-    return vol.Schema(_options_fields(o))
+    """Options d'un groupe : sans les réglages avancés, globaux."""
+    return vol.Schema(
+        {k: v for k, v in _options_fields(o).items() if k.schema not in ADVANCED_KEYS}
+    )
 
 
 def _central_schema(o: dict) -> vol.Schema:
-    """Configuration commune : uniquement les réglages héritables."""
+    """Configuration commune : réglages héritables et réglages avancés."""
     return vol.Schema(
-        {k: v for k, v in _options_fields(o).items() if k.schema in INHERITABLE_KEYS}
+        {k: v for k, v in _options_fields(o).items() if k.schema in CENTRAL_KEYS}
     )
 
 

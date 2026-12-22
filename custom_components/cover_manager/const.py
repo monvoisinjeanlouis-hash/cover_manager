@@ -39,6 +39,32 @@ CONF_COLD_OPEN_END = "cold_open_end"
 # capteur de luminosité, il remplace l'état du ciel donné par l'entité météo.
 CONF_COLD_LUX = "cold_lux"
 
+# Réglages avancés : affinent la réactivité des modes chaleur et froid. Les
+# valeurs par défaut conviennent à la plupart des installations ; elles évitent
+# les allers-retours des volets autour des seuils.
+CONF_HEAT_HYSTERESIS = "heat_hysteresis"  # °C sous le seuil (max prévu) pour quitter la journée chaude
+CONF_COLD_HYSTERESIS = "cold_hysteresis"  # °C au-dessus du seuil (température actuelle) pour quitter le mode froid
+# La température actuelle doit rester du même côté du seuil pendant ce délai
+# avant d'entrer dans le mode froid ou d'en sortir.
+CONF_COLD_TEMP_DELAY = "cold_temp_delay"  # minutes
+# Un changement d'ensoleillement doit durer pour éviter de réagir à chaque nuage.
+CONF_COLD_SUN_DELAY = "cold_sun_delay"  # minutes
+# Le soleil d'hiver est bas : il entre loin dans les pièces même à faible
+# hauteur ; l'élévation minimale de la chaleur (soleil d'été) exclurait les
+# façades est et ouest tout l'hiver.
+CONF_COLD_MIN_ELEVATION = "cold_min_elevation"  # °
+# Avec un seuil de soleil, le soleil n'est perdu que sous ce pourcentage du
+# seuil : pas de battement quand la mesure oscille (voile nuageux).
+CONF_COLD_LUX_HYSTERESIS = "cold_lux_hysteresis"  # %
+# États météo considérés comme ensoleillés pour profiter des apports solaires.
+CONF_SUNNY_CONDITIONS = "sunny_conditions"
+# Les prévisions changent lentement : inutile d'interroger le service chaque minute.
+CONF_FORECAST_REFRESH = "forecast_refresh"  # minutes entre deux lectures
+# États météo proposés pour le ciel dégagé (états standard de Home Assistant, de jour).
+WEATHER_CONDITIONS = (
+    "sunny", "partlycloudy", "cloudy", "windy", "windy-variant", "fog", "exceptional",
+)
+
 # Configuration commune : chaque groupe hérite, section par section, des
 # réglages centraux ou garde les siens. Le nom, les volets, l'orientation de la
 # façade (azimut) et les capteurs d'ouverture restent propres à chaque groupe.
@@ -60,6 +86,15 @@ INHERITABLE_SECTIONS = {
     ),
 }
 INHERITABLE_KEYS = frozenset(k for keys in INHERITABLE_SECTIONS.values() for k in keys)
+# Réglages avancés : globaux à toute l'intégration. Ils ne se règlent que dans
+# la configuration commune et s'appliquent à tous les groupes, sans surcharge.
+ADVANCED_KEYS = frozenset({
+    CONF_HEAT_HYSTERESIS, CONF_COLD_HYSTERESIS, CONF_COLD_TEMP_DELAY,
+    CONF_COLD_SUN_DELAY, CONF_COLD_MIN_ELEVATION, CONF_COLD_LUX_HYSTERESIS,
+    CONF_SUNNY_CONDITIONS, CONF_FORECAST_REFRESH,
+})
+# Réglages enregistrés dans la configuration commune.
+CENTRAL_KEYS = INHERITABLE_KEYS | ADVANCED_KEYS
 # Configuration commune chargée en mémoire, lue par chaque coordinateur.
 DATA_CENTRAL = "cover_manager_central"
 
@@ -85,30 +120,16 @@ DEFAULTS = {
     CONF_COLD_OPEN_ENABLED: True,
     CONF_COLD_OPEN_START: "11:00:00",
     CONF_COLD_OPEN_END: "15:00:00",
+    CONF_HEAT_HYSTERESIS: 2,
+    CONF_COLD_HYSTERESIS: 2,
+    CONF_COLD_TEMP_DELAY: 30,
+    CONF_COLD_SUN_DELAY: 15,
+    CONF_COLD_MIN_ELEVATION: 5,
+    CONF_COLD_LUX_HYSTERESIS: 70,
+    CONF_SUNNY_CONDITIONS: ["sunny", "partlycloudy"],
+    CONF_FORECAST_REFRESH: 30,
 }
 
-# L'hystérésis évite les allers-retours autour du seuil de température.
-HEAT_HYSTERESIS = 2  # °C sous le seuil (max prévu) pour désactiver le mode chaleur
-COLD_HYSTERESIS = 2  # °C au-dessus du seuil (température actuelle) pour quitter le mode froid
-# La température actuelle doit rester du même côté du seuil pendant ce délai
-# avant d'entrer dans le mode froid ou d'en sortir : pas d'allers-retours
-# lorsqu'elle oscille autour du seuil au fil de la journée.
-COLD_TEMP_DELAY = 30  # minutes
-
-# Mode froid : le soleil d'hiver est bas. Il entre loin dans les pièces même à
-# faible hauteur : l'élévation minimale de la protection chaleur (pensée pour
-# un soleil d'été) exclurait les façades est et ouest tout l'hiver.
-COLD_MIN_ELEVATION = 5  # °
-# États météo considérés comme ensoleillés pour profiter des apports solaires.
-SUNNY_CONDITIONS = frozenset({"sunny", "partlycloudy"})
-# Un changement d'ensoleillement doit durer pour éviter de réagir à chaque nuage.
-COLD_SUN_DELAY = 15  # minutes
-# Avec un seuil de luminosité, le soleil n'est perdu que sous cette fraction du
-# seuil : pas de battement quand la mesure oscille autour (voile nuageux).
-COLD_LUX_HYSTERESIS = 0.7
-
-# Les prévisions changent lentement : inutile d'interroger le service chaque minute.
-FORECAST_REFRESH = 30  # minutes entre deux lectures des prévisions
 # Après un échec (entité météo pas encore chargée au démarrage, service en
 # erreur…), un nouvel essai rapide évite de rester sans prévision une demi-heure.
 FORECAST_RETRY = 1  # minutes

@@ -19,13 +19,14 @@ from homeassistant.loader import async_get_integration
 
 from .config_flow import _central_schema, _options_schema
 from .const import (
+    ADVANCED_KEYS,
+    CENTRAL_KEYS,
     CONF_COVERS,
     CARD_FILE,
     CONF_SHOW_IN_SIDEBAR,
     DATA_CENTRAL,
     DEFAULTS,
     DOMAIN,
-    INHERITABLE_KEYS,
     INHERITABLE_SECTIONS,
     PANEL_COMPONENT,
     PANEL_ICON,
@@ -62,8 +63,8 @@ class PanelState:
 
 
 def _central_defaults() -> dict:
-    """Valeurs par défaut de la configuration commune (réglages héritables)."""
-    return {k: v for k, v in DEFAULTS.items() if k in INHERITABLE_KEYS}
+    """Valeurs par défaut de la configuration commune (héritables et avancées)."""
+    return {k: v for k, v in DEFAULTS.items() if k in CENTRAL_KEYS}
 
 
 async def async_setup_panel(hass: HomeAssistant) -> None:
@@ -203,17 +204,25 @@ def _inherits(entry) -> bool:
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_update_central(hass: HomeAssistant, connection, msg) -> None:
-    """Enregistre la configuration commune et recharge les groupes qui en héritent."""
+    """Enregistre la configuration commune et recharge les groupes concernés.
+
+    Les groupes qui héritent d'une section sont rechargés ; tous le sont si un
+    réglage avancé, global, a changé.
+    """
     try:
         central = _central_schema(hass.data[DATA_CENTRAL])(msg["options"])
     except vol.Invalid as err:
         connection.send_error(msg["id"], "invalid_format", str(err))
         return
+    previous = hass.data[DATA_CENTRAL]
+    advanced_changed = any(
+        central.get(k, DEFAULTS[k]) != previous.get(k, DEFAULTS[k]) for k in ADVANCED_KEYS
+    )
     hass.data[DATA_CENTRAL] = central
     await hass.data[DATA_PANEL].async_save(hass)
     reloaded = []
     for entry in hass.config_entries.async_entries(DOMAIN):
-        if _inherits(entry):
+        if advanced_changed or _inherits(entry):
             hass.config_entries.async_schedule_reload(entry.entry_id)
             reloaded.append(entry.title)
     _LOGGER.info(
@@ -238,7 +247,10 @@ def ws_list_entries(hass: HomeAssistant, connection, msg) -> None:
                 "title": entry.title,
                 "state": entry.state.value,
                 # Réglages propres au groupe, conservés même pour une section héritée.
-                "options": {**DEFAULTS, **own},
+                # Sans les réglages avancés, globaux (configuration commune).
+                "options": {
+                    k: v for k, v in {**DEFAULTS, **own}.items() if k not in ADVANCED_KEYS
+                },
                 # Réglages réellement appliqués, après héritage.
                 "effective": resolve_options(own, central),
                 "switch_entity": registry.async_get_entity_id(

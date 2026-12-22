@@ -92,6 +92,8 @@ if (sc.kind === "card") {
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 await wait(300);
+// Le panneau s'ouvre sur la configuration commune : les scénarios partent du premier groupe.
+if (sc.kind !== "card") { el.shadowRoot.querySelector(".tab[data-entry]")?.click(); await wait(100); }
 if (sc.act) { await sc.act(el, wait); await wait(300); }
 
 // Zone à capturer, pour le recadrage.

@@ -4,7 +4,7 @@ Simple Cover Manager ajoute une page **Gestion des volets** (`/cover-manager`), 
 
 ![Panneau de gestion](screenshots/panneau-chaleur.png)
 
-L'en-tête résume le nombre de groupes et de volets, et indique si tous les automatismes sont actifs. Les onglets donnent accès à la **Configuration commune**, à chaque groupe et à la création d'un **Nouveau groupe**.
+L'en-tête résume le nombre de groupes et de volets, et indique si tous les automatismes sont actifs. Les onglets donnent accès à la **Configuration commune**, à chaque groupe et à la création d'un **Nouveau groupe**. Le panneau s'ouvre sur la **Configuration commune**.
 
 ## État d'un groupe
 
@@ -52,9 +52,11 @@ Sous la liste, un sélecteur permet d'ajouter un volet au groupe ; la croix d'un
 
 ## Modifier un groupe
 
-Sous l'état, le formulaire reprend toutes les options du groupe, par section : **Général** (nom), **Horaires**, **Jour et nuit**, **Météo et soleil**, **Orientation de la façade** et **Sécurité**. La barre en bas de page enregistre ou annule les modifications.
+Sous l'état, le formulaire reprend toutes les options du groupe, par section : **Général** (nom), **Orientation de la façade**, **Horaires**, **Jour et nuit**, **Météo et soleil** et **Sécurité**. La barre en bas de page enregistre ou annule les modifications.
 
 Dans **Jour et nuit**, choisissez une méthode : seuls ses réglages sont affichés. Dans **Météo et soleil**, les blocs **Journée chaude** et **Journée froide (bêta)** ont chacun un interrupteur dans leur en-tête ; un bloc désactivé garde ses réglages, grisés.
+
+Un rappel en bas du formulaire indique si les [réglages avancés](#réglages-avancés), communs à tous les groupes, s'écartent des valeurs par défaut, avec un lien vers la configuration commune.
 
 Toutes les options sont décrites dans [Options](options.md).
 
@@ -90,6 +92,16 @@ L'héritage porte sur la section entière : une option facultative absente de la
 Le nom du groupe, ses volets, l'**orientation de la façade** et les **capteurs d'ouverture** ne sont jamais hérités.
 
 Les groupes créés avant la configuration commune gardent leurs propres réglages jusqu'à ce que vous choisissiez **Commune**. La configuration commune est conservée après un redémarrage ; tant qu'elle n'a pas été modifiée, elle contient les valeurs par défaut.
+
+### Réglages avancés
+
+En bas de la configuration commune, la section **Réglages avancés**, repliée par défaut, regroupe les hystérésis, délais de confirmation et autres réglages fins des journées chaudes et froides. Ces réglages sont **globaux** : ils s'appliquent à tous les groupes, qui ne peuvent pas les surcharger. Les enregistrer recharge tous les groupes.
+
+![Réglages avancés repliés](screenshots/reglages-avances.png)
+
+L'en-tête indique combien de valeurs s'écartent des valeurs par défaut. Une fois la section dépliée, chaque valeur modifiée rappelle sa valeur par défaut, et le bouton **Rétablir les valeurs par défaut** les remet toutes à zéro. Voir [Options](options.md#réglages-avancés).
+
+![Réglages avancés dépliés](screenshots/reglages-avances-ouverts.png)
 
 ## Raccourci dans le menu
 

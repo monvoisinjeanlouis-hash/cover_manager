@@ -5,11 +5,14 @@ const DEFAULTS = {
   sun_mode: false, sunrise_offset: 0, sunset_offset: 0, heat_threshold: 28, heat_position: 30,
   azimuth_min: 90, azimuth_max: 270, min_elevation: 15, heat_enabled: true, cold_enabled: false,
   cold_threshold: 6, cold_open_enabled: true, cold_open_start: "11:00:00", cold_open_end: "15:00:00",
+  heat_hysteresis: 2, cold_hysteresis: 2, cold_temp_delay: 30, cold_sun_delay: 15, cold_min_elevation: 5,
+  cold_lux_hysteresis: 70, sunny_conditions: ["sunny", "partlycloudy"], forecast_refresh: 30,
 };
 const CENTRAL = {
   ...DEFAULTS, open_time: "07:30:00", close_time: "21:30:00", weather_entity: "weather.maison",
   lux_sensor: "sensor.luminosite_exterieure", cold_enabled: true,
   outdoor_temp_sensor: "sensor.temperature_exterieure",
+  cold_temp_delay: 20, sunny_conditions: ["sunny", "partlycloudy", "cloudy"],
 };
 
 const COVERS = {
@@ -273,6 +276,16 @@ export const SCENARIOS = {
   "section-securite": {
     now: WINTER, hass: () => makeHass({ rules: coldRules }),
     target: (el) => sectionByTitle(el, "Sécurité"), margin: 12,
+  },
+  "reglages-avances": {
+    now: WINTER, hass: () => makeHass({ rules: coldRules }),
+    act: async (el) => { tabByText(el, "Configuration commune").click(); },
+    target: (el) => sectionByTitle(el, "Réglages avancés"), margin: 12,
+  },
+  "reglages-avances-ouverts": {
+    now: WINTER, hass: () => makeHass({ rules: coldRules }),
+    act: async (el, wait) => { tabByText(el, "Configuration commune").click(); await wait(100); click(el, "#advanced-toggle"); },
+    target: (el) => sectionByTitle(el, "Réglages avancés"), margin: 12, crop: { maxH: 515 },
   },
   "heritage-groupe": {
     now: WINTER, hass: () => makeHass({ rules: coldRules }),

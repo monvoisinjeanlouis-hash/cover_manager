@@ -48,6 +48,15 @@ const SECTIONS = [
     ],
   },
   {
+    title: "Orientation de la façade", icon: "mdi:compass-outline",
+    description: "Plage d'azimut du soleil dans laquelle il éclaire cette façade, utilisée par la protection chaleur et le mode froid. "
+      + "Repère : 90° est, 180° sud, 270° ouest.",
+    fields: [
+      { key: "azimuth_min", label: "Azimut solaire min de la façade", type: "number", min: 0, max: 360, step: 1, unit: "°" },
+      { key: "azimuth_max", label: "Azimut solaire max de la façade", type: "number", min: 0, max: 360, step: 1, unit: "°" },
+    ],
+  },
+  {
     title: "Horaires", icon: "mdi:clock-outline",
     inherit: "inherit_schedule",
     description: "Les volets ne peuvent être ouverts qu'entre l'heure d'ouverture et l'heure de fermeture ; en dehors, ils sont fermés. "
@@ -95,7 +104,7 @@ const SECTIONS = [
         keys: ["cold_threshold", "outdoor_temp_sensor", "cold_lux", "cold_open_enabled", "cold_open_start", "cold_open_end"],
         description: "Tant que la température actuelle est sous le seuil, les volets s'ouvrent en grand quand le soleil est sur la façade "
           + "par ciel dégagé (ou, avec un seuil de soleil, quand le capteur de luminosité le dépasse) et, si elle est activée, pendant la plage d'ouverture garantie (même par temps sombre) ; sinon ils restent fermés. "
-          + "Ils se ferment au coucher du soleil, ou à la nuit tombée si un capteur de luminosité est configuré. Le mode froid prend fin 2 °C au-dessus du seuil ; chaque changement doit durer 30 min. "
+          + "Ils se ferment au coucher du soleil, ou à la nuit tombée si un capteur de luminosité est configuré. Le mode froid prend fin un peu au-dessus du seuil et chaque changement doit durer quelques minutes (voir les réglages avancés de la configuration commune). "
           + "La température vient de la sonde extérieure si elle est choisie, sinon de l'entité météo, obligatoire dans tous les cas.",
       },
     ],
@@ -119,18 +128,46 @@ const SECTIONS = [
     ],
   },
   {
-    title: "Orientation de la façade", icon: "mdi:compass-outline",
-    description: "Plage d'azimut du soleil dans laquelle il éclaire cette façade, utilisée par la protection chaleur et le mode froid. "
-      + "Repère : 90° est, 180° sud, 270° ouest.",
-    fields: [
-      { key: "azimuth_min", label: "Azimut solaire min de la façade", type: "number", min: 0, max: 360, step: 1, unit: "°" },
-      { key: "azimuth_max", label: "Azimut solaire max de la façade", type: "number", min: 0, max: 360, step: 1, unit: "°" },
-    ],
-  },
-  {
     title: "Sécurité", icon: "mdi:shield-check-outline",
     fields: [
       { key: "window_sensors", label: "Capteurs d'ouverture (bloquent la fermeture)", type: "entities", domain: "binary_sensor" },
+    ],
+  },
+  {
+    // Réglages globaux, propres à la configuration commune : ils s'appliquent à
+    // tous les groupes, sans surcharge possible. Section repliée par défaut.
+    title: "Réglages avancés", icon: "mdi:tune-variant",
+    advanced: true,
+    description: "Communs à tous les groupes. Réactivité des journées chaudes et froides. Les hystérésis et délais de confirmation évitent les allers-retours "
+      + "des volets quand une mesure oscille autour d'un seuil. Les valeurs par défaut conviennent à la plupart des installations.",
+    groups: [
+      {
+        title: "Journée chaude", icon: "mdi:thermometer-high", tone: "red",
+        keys: ["heat_hysteresis"],
+      },
+      {
+        title: "Journée froide", icon: "mdi:snowflake", tone: "blue",
+        keys: ["cold_hysteresis", "cold_temp_delay", "cold_min_elevation", "cold_sun_delay", "cold_lux_hysteresis", "sunny_conditions"],
+      },
+      {
+        title: "Prévisions météo", icon: "mdi:weather-partly-cloudy", tone: "indigo",
+        keys: ["forecast_refresh"],
+      },
+    ],
+    fields: [
+      { key: "heat_hysteresis", label: "Hystérésis de sortie", type: "number", min: 0, max: 10, step: 0.5, unit: "°C sous le seuil" },
+      { key: "cold_hysteresis", label: "Hystérésis de sortie", type: "number", min: 0, max: 10, step: 0.5, unit: "°C au-dessus du seuil" },
+      { key: "cold_temp_delay", label: "Confirmation d'un changement de température", type: "number", min: 0, max: 240, step: 1, unit: "min" },
+      { key: "cold_min_elevation", label: "Élévation solaire minimale", type: "number", min: 0, max: 45, step: 1, unit: "°" },
+      { key: "cold_sun_delay", label: "Confirmation d'un changement d'ensoleillement", type: "number", min: 0, max: 120, step: 1, unit: "min" },
+      { key: "cold_lux_hysteresis", label: "Soleil perdu sous", type: "number", min: 10, max: 100, step: 5, unit: "% du seuil de soleil" },
+      { key: "sunny_conditions", label: "États météo considérés comme ensoleillés", type: "multi",
+        hint: "Sans seuil de soleil",
+        options: [
+          ["sunny", "Ensoleillé"], ["partlycloudy", "Partiellement nuageux"], ["cloudy", "Nuageux"],
+          ["windy", "Venteux"], ["windy-variant", "Venteux et nuageux"], ["fog", "Brouillard"], ["exceptional", "Exceptionnel"],
+        ] },
+      { key: "forecast_refresh", label: "Intervalle de lecture", type: "number", min: 5, max: 240, step: 1, unit: "min" },
     ],
   },
 ];
@@ -142,6 +179,12 @@ const COVERS_FIELD = SECTIONS.flatMap((s) => s.fields).find((f) => f.type === "c
 const INHERIT_KEYS = Object.fromEntries(
   SECTIONS.filter((s) => s.inherit).map((s) => [s.inherit, s.fields.map((f) => f.key)]),
 );
+
+// Réglages avancés : comparés aux valeurs par défaut pour signaler ceux qui ont été modifiés.
+const ADVANCED_SECTION = SECTIONS.find((s) => s.advanced);
+const sameValue = (a, b) => Array.isArray(a) || Array.isArray(b)
+  ? [...(a || [])].sort().join() === [...(b || [])].sort().join()
+  : Number(a) === Number(b);
 
 const DAYNIGHT_MODES = [
   {
@@ -186,8 +229,9 @@ class CoverManagerPanel extends HTMLElement {
     this._entries = null;
     this._selected = null;
     // "edit" : groupe sélectionné ; "create" : formulaire de création d'un groupe ;
-    // "central" : configuration commune dont les groupes peuvent hériter.
-    this._mode = "edit";
+    // "central" : configuration commune dont les groupes peuvent hériter,
+    // onglet affiché à l'ouverture du panneau.
+    this._mode = "central";
     // Réglages propres mis de côté quand une section passe en héritage.
     this._stash = {};
     this._draft = null;
@@ -196,6 +240,8 @@ class CoverManagerPanel extends HTMLElement {
     this._message = null;
     this._busy = false;
     this._watched = [];
+    // Section des réglages avancés dépliée (repliée par défaut).
+    this._advancedOpen = false;
   }
 
   // Home Assistant peint le conteneur du panneau avec la couleur de page : on le rend
@@ -343,12 +389,13 @@ class CoverManagerPanel extends HTMLElement {
     const central = this._mode === "central";
     const options = {};
     for (const section of SECTIONS) {
-      if (central && !section.inherit) continue;
+      // Configuration commune : sections héritables et réglages avancés ; groupe : tout sauf ces derniers.
+      if (central ? !section.inherit && !section.advanced : section.advanced) continue;
       for (const f of section.fields) {
         if (f.key === "title") continue;
         const v = raw[f.key];
         // Un champ facultatif vide est omis, comme dans le formulaire natif.
-        if (v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length && !f.required)) continue;
+        if (v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length && !f.required && f.type !== "multi")) continue;
         options[f.key] = f.type === "time" && /^\d{2}:\d{2}$/.test(v) ? `${v}:00` : v;
       }
     }
@@ -706,7 +753,7 @@ class CoverManagerPanel extends HTMLElement {
         <div class="subgroup ${on ? "" : "off"}">
           <div class="subgroup-head">${this._icon(g.icon, locked || !on ? "grey" : g.tone, 28)}
             <span class="lname grow">${esc(g.title)}</span>
-            <span class="sub small">${on ? "Activé" : "Désactivé"}</span>${sw}</div>
+            ${g.toggle ? `<span class="sub small">${on ? "Activé" : "Désactivé"}</span>` : ""}${sw}</div>
           ${g.description ? `<p class="sub small section-hint">${esc(g.description)}</p>` : ""}
           ${gridHtml}
         </div>`;
@@ -715,28 +762,73 @@ class CoverManagerPanel extends HTMLElement {
 
   _sections() {
     const list = this._mode === "central"
-      ? SECTIONS.filter((s) => s.inherit)
-      : this._coversInStatus
-      ? SECTIONS.filter((s) => !s.fields.some((f) => f.type === "covers"))
-      : SECTIONS;
+      ? SECTIONS.filter((s) => s.inherit || s.advanced)
+      : SECTIONS.filter((s) => !s.advanced && !(this._coversInStatus && s.fields.some((f) => f.type === "covers")));
     return list.map((s) => {
       const locked = this._locked(s);
       const src = locked ? this._centralValues() : this._draft;
       const count = s.fields[0].type === "covers" ? `<span class="count">${(this._draft.covers || []).length}</span>` : "";
-      const body = s.daynight ? this._dayNightBody(s, src, locked) : this._fieldsBody(s, src, locked);
+      const folded = s.advanced && !this._advancedOpen;
+      const body = folded ? "" : s.daynight ? this._dayNightBody(s, src, locked) : this._fieldsBody(s, src, locked);
+      const changed = s.advanced ? this._advancedChanged(src) : [];
       return `
-      <section class="card pad ${locked ? "inherited" : ""}">
+      <section class="card pad ${locked ? "inherited" : ""} ${s.advanced ? "advanced" : ""}">
         <div class="card-head">
           ${this._icon(s.icon, locked ? "grey" : "blue", 36)}
-          <div class="ttl grow">${esc(s.title)}${count}</div>
+          ${s.advanced ? `
+          <button type="button" class="fold grow" id="advanced-toggle" aria-expanded="${!folded}">
+            <span class="ttl">${esc(s.title)}</span>
+            ${changed.length ? this._pill(`${changed.length} valeur${changed.length > 1 ? "s modifiées" : " modifiée"}`, "amber")
+              : `<span class="sub small">valeurs par défaut</span>`}
+            <ha-icon icon="mdi:chevron-${folded ? "down" : "up"}"></ha-icon>
+          </button>` : `<div class="ttl grow">${esc(s.title)}${count}</div>`}
           ${this._mode !== "central" && s.inherit ? this._inheritToggle(s) : ""}
         </div>
-        ${locked ? `<div class="note"><ha-icon icon="mdi:link-variant"></ha-icon>
+        ${!folded && locked ? `<div class="note"><ha-icon icon="mdi:link-variant"></ha-icon>
           <span class="grow">Valeurs de la configuration commune, en lecture seule ici.</span>
           <button type="button" class="link" data-goto-central>Modifier la configuration commune</button></div>` : ""}
         ${body}
+        ${!folded && s.advanced ? `<div class="row wrap">
+          <button type="button" class="btn" id="advanced-reset" ${locked || !changed.length ? "disabled" : ""}>
+            <ha-icon icon="mdi:restore"></ha-icon>Rétablir les valeurs par défaut</button></div>` : ""}
       </section>`;
     }).join("");
+  }
+
+  // Réglages avancés qui s'écartent des valeurs par défaut.
+  _advancedChanged(src) {
+    const defaults = this._settings?.defaults || {};
+    return ADVANCED_SECTION.fields.filter((f) => f.key in defaults && !sameValue(src[f.key], defaults[f.key]));
+  }
+
+  // Réglage avancé modifié : rappelle sa valeur par défaut à côté du libellé.
+  _defaultHint(f, v) {
+    const defaults = this._settings?.defaults || {};
+    if (!ADVANCED_SECTION.fields.includes(f) || !(f.key in defaults) || sameValue(v, defaults[f.key])) return "";
+    const d = defaults[f.key];
+    const text = Array.isArray(d)
+      ? d.map((x) => f.options?.find(([value]) => value === x)?.[1] ?? x).join(", ")
+      : `${d} ${f.unit.split(" ")[0]}`;
+    return ` <span class="changed" title="Valeur modifiée">défaut : ${esc(text)}</span>`;
+  }
+
+  _resetAdvanced() {
+    const defaults = this._settings?.defaults || {};
+    for (const f of ADVANCED_SECTION.fields) {
+      if (f.key in defaults) this._draft[f.key] = structuredClone(defaults[f.key]);
+    }
+    this._dirty = true;
+    this._render();
+  }
+
+  // Formulaire d'un groupe : rappel des réglages avancés, communs à tous les groupes.
+  _advancedNote() {
+    if (this._mode === "central") return "";
+    const n = this._advancedChanged(this._centralValues()).length;
+    return `<div class="note"><ha-icon icon="mdi:tune-variant"></ha-icon>
+      <span class="grow">Réglages avancés (hystérésis, délais de confirmation…) : communs à tous les groupes,
+        ${n ? `${n} valeur${n > 1 ? "s modifiées" : " modifiée"}` : "valeurs par défaut"}.</span>
+      <button type="button" class="link" data-goto-central>Configuration commune</button></div>`;
   }
 
   // Barre d'enregistrement collante en bas de page, mise en avant dès qu'il y a des modifications.
@@ -764,9 +856,10 @@ class CoverManagerPanel extends HTMLElement {
         <div class="card-head">
           ${this._icon("mdi:file-tree-outline", "indigo")}
           <div class="grow"><div class="ttl">Configuration commune</div>
-            <div class="sub">Réglages partagés par les groupes. Dans chaque groupe, les sections Horaires, Jour et nuit,
-            et Météo et soleil peuvent reprendre ces valeurs (« Commune ») ou garder les leurs (« Propre au groupe »).
-            Le nom, les volets, l'orientation de la façade et les capteurs d'ouverture restent propres à chaque groupe.</div></div>
+            <div class="sub">Réglages partagés par les groupes. Dans chaque groupe, les sections Horaires, Jour et nuit et Météo et soleil
+            peuvent reprendre ces valeurs (« Commune ») ou garder les leurs (« Propre au groupe »).
+            Le nom, les volets, l'orientation de la façade et les capteurs d'ouverture restent propres à chaque groupe.
+            Les réglages avancés, eux, s'appliquent à tous les groupes.</div></div>
         </div>
         <h2>Groupes qui en héritent</h2>
         <ul class="usage">${usage}</ul>
@@ -813,6 +906,7 @@ class CoverManagerPanel extends HTMLElement {
         ${status}
         <form id="form" class="stack">
           ${this._sections()}
+          ${this._advancedNote()}
           ${this._saveBar({ left })}
         </form>
       </div>`;
@@ -907,7 +1001,7 @@ class CoverManagerPanel extends HTMLElement {
     const v = src[f.key];
     // `requires` : réglage sans effet tant que l'interrupteur nommé est désactivé.
     const dis = locked || (f.requires && !src[f.requires]) ? "disabled" : "";
-    const label = `<span class="label">${esc(f.label)}${f.required ? " *" : ""}${f.hint ? ` <em>${esc(f.hint)}</em>` : ""}</span>`;
+    const label = `<span class="label">${esc(f.label)}${f.required ? " *" : ""}${f.hint ? ` <em>${esc(f.hint)}</em>` : ""}${this._defaultHint(f, v)}</span>`;
     switch (f.type) {
       case "text":
         return `<label class="field">${label}<input type="text" data-key="${f.key}" value="${esc(v)}" required ${dis}></label>`;
@@ -926,6 +1020,18 @@ class CoverManagerPanel extends HTMLElement {
           <option value="">— Aucun —</option>
           ${options.map((id) => `<option value="${esc(id)}" ${id === v ? "selected" : ""}>${esc(this._name(id))} (${esc(id)})</option>`).join("")}
         </select></label>`;
+      }
+      case "multi": {
+        const selected = Array.isArray(v) ? v : [];
+        return `<div class="field wide">${label}
+          <div class="seg" role="group" aria-label="${esc(f.label)}">
+            ${f.options.map(([value, text]) => {
+              const on = selected.includes(value);
+              return `<label class="${on ? "on" : ""} ${dis ? "dis" : ""}">
+                <input type="checkbox" data-multi="${f.key}" value="${esc(value)}" ${on ? "checked" : ""} ${dis}>
+                <ha-icon icon="${on ? "mdi:check" : "mdi:plus"}"></ha-icon>${esc(text)}</label>`;
+            }).join("")}
+          </div></div>`;
       }
       case "covers":
         return this._coversField(f, label);
@@ -1205,6 +1311,11 @@ class CoverManagerPanel extends HTMLElement {
       radio.addEventListener("change", () => radio.checked && this._setDayNight(radio.value))
     );
     root.getElementById("cancel-create")?.addEventListener("click", () => this._cancelCreate());
+    root.getElementById("advanced-toggle")?.addEventListener("click", () => {
+      this._advancedOpen = !this._advancedOpen;
+      this._render();
+    });
+    root.getElementById("advanced-reset")?.addEventListener("click", () => this._resetAdvanced());
     root.querySelectorAll("[data-entry]").forEach((btn) =>
       btn.addEventListener("click", () => {
         if (this._dirty && !confirm("Abandonner les modifications non enregistrées ?")) return;
@@ -1245,6 +1356,15 @@ class CoverManagerPanel extends HTMLElement {
           ? input.checked
           : "number" in input.dataset ? (input.value === "" ? "" : Number(input.value)) : input.value;
         this._markDirty();
+      })
+    );
+    // Choix multiples : liste des valeurs cochées, dans l'ordre des options.
+    form.querySelectorAll("[data-multi]").forEach((input) =>
+      input.addEventListener("change", () => {
+        const key = input.dataset.multi;
+        this._draft[key] = [...form.querySelectorAll(`[data-multi="${key}"]:checked`)].map((i) => i.value);
+        this._dirty = true;
+        this._render();
       })
     );
     // Interrupteur d'un bloc : réaffiche le formulaire pour griser ou réactiver ses réglages.
@@ -1354,6 +1474,12 @@ const STYLE = `
   .seg label:focus-within { outline: 2px solid var(--primary-color); outline-offset: 1px; }
   .seg input { position: absolute; opacity: 0; pointer-events: none; }
   .seg ha-icon { --mdc-icon-size: 16px; }
+  .seg label.dis { opacity: .5; cursor: default; }
+  .label .changed { font-weight: 500; font-size: 12px; color: var(--cm-amber, #B45309); white-space: nowrap; }
+  :host(.dark) .label .changed { color: #FBBF24; }
+  .fold { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; padding: 4px 0; border: 0; background: none; color: inherit; font-family: inherit; text-align: left; cursor: pointer; }
+  .fold ha-icon { margin-left: auto; color: var(--secondary-text-color); }
+  .fold:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; border-radius: 6px; }
 
   .note { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--primary-color) 14%, transparent); font-size: 13px; }
   .note.red { background: var(--cm-red-bg); color: var(--cm-red); }

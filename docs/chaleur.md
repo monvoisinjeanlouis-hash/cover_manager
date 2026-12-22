@@ -29,8 +29,8 @@ La règle **Chaleur** (`heat`) s'applique, de jour seulement, quand :
 
 La cible devient alors la position de chaleur. Quand le soleil quitte la façade, les volets reviennent à `100 %`.
 
-- **Hystérésis** : une journée reste chaude jusqu'à ce que la prévision descende sous le seuil moins `2 °C`. Une légère révision à la baisse ne rouvre pas les volets.
-- **Lecture des prévisions** : au plus toutes les 30 minutes (service `weather.get_forecasts`, prévisions quotidiennes). En cas d'échec, la dernière valeur du jour est conservée et la lecture est retentée chaque minute : après un redémarrage, la prévision est disponible dès que l'entité météo est chargée.
+- **Hystérésis** : une journée reste chaude jusqu'à ce que la prévision descende sous le seuil moins `2 °C` (réglable, voir [Réglages avancés](options.md#réglages-avancés)). Une légère révision à la baisse ne rouvre pas les volets.
+- **Lecture des prévisions** : au plus toutes les 30 minutes (réglable, voir [Réglages avancés](options.md#réglages-avancés)) (service `weather.get_forecasts`, prévisions quotidiennes). En cas d'échec, la dernière valeur du jour est conservée et la lecture est retentée chaque minute : après un redémarrage, la prévision est disponible dès que l'entité météo est chargée.
 - Seule l'entrée de prévision **datée d'aujourd'hui** est utilisée ; celle de la veille n'est jamais réutilisée. Si le fournisseur n'en propose pas, la règle ne s'applique pas et un avertissement est journalisé.
 - **Priorité** : la journée chaude passe avant la [journée froide](froid.md), même si les deux seuils se chevauchent. Les [capteurs d'ouverture](ouvertures.md) bloquent toujours les fermetures.
 

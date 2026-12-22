@@ -11,6 +11,12 @@ from custom_components.cover_manager.const import (
     CONF_CLOSE_TIME,
     CONF_COLD_ENABLED,
     CONF_COLD_LUX,
+    CONF_COLD_LUX_HYSTERESIS,
+    CONF_COLD_MIN_ELEVATION,
+    CONF_COLD_SUN_DELAY,
+    CONF_COLD_TEMP_DELAY,
+    CONF_COLD_HYSTERESIS,
+    CONF_SUNNY_CONDITIONS,
     CONF_COLD_OPEN_ENABLED,
     CONF_COLD_OPEN_END,
     CONF_COLD_OPEN_START,
@@ -235,6 +241,31 @@ class ColdDayTests(unittest.TestCase):
         self.now += timedelta(minutes=15)
         self.assertEqual(self.evaluate(), (100, RULE_COLD_SUN))
 
+    def test_custom_lux_hysteresis(self):
+        self.coordinator.opts[CONF_COLD_OPEN_ENABLED] = False
+        self.coordinator.opts[CONF_COLD_LUX_HYSTERESIS] = 50
+        self.coordinator.opts[CONF_COLD_SUN_DELAY] = 0
+        self.use_lux(25000)
+        self.assertEqual(self.evaluate(), (100, RULE_COLD_SUN))
+        self.states["sensor.lux"].state = "11000"  # sous 70 %, au-dessus de 50 %
+        self.now += timedelta(minutes=1)
+        self.assertEqual(self.evaluate(), (100, RULE_COLD_SUN))
+        self.assertEqual(self.coordinator._diag["froid"]["seuil_soleil_sortie"], 10000)
+        self.states["sensor.lux"].state = "9000"
+        self.now += timedelta(minutes=1)
+        self.assertEqual(self.evaluate(), (0, RULE_COLD))
+
+    def test_custom_sunny_conditions(self):
+        self.weather.state = "cloudy"
+        self.coordinator.opts[CONF_SUNNY_CONDITIONS] = ["sunny", "partlycloudy", "cloudy"]
+        self.assertEqual(self.evaluate(), (100, RULE_COLD_SUN))
+
+    def test_custom_cold_min_elevation(self):
+        self.coordinator.opts[CONF_COLD_MIN_ELEVATION] = 15
+        self.coordinator.opts[CONF_COLD_OPEN_ENABLED] = False
+        self.assertEqual(self.evaluate(), (0, RULE_COLD))  # soleil à 12°
+        self.assertEqual(self.coordinator._diag["froid"]["elevation_min"], 15)
+
     def test_unavailable_lux_falls_back_to_weather(self):
         self.use_lux("unavailable")
         self.assertEqual(self.evaluate(), (100, RULE_COLD_SUN))
@@ -305,6 +336,17 @@ class ColdDayTests(unittest.TestCase):
         self.assertEqual(self.evaluate(), (100, RULE_DAY))
         self.set_temperature(7)  # retour sous 8 °C, mais pas sous 6 °C
         self.now += timedelta(hours=1)
+        self.assertEqual(self.evaluate(), (100, RULE_DAY))
+
+    def test_custom_cold_hysteresis_and_delay(self):
+        self.coordinator.opts[CONF_COLD_HYSTERESIS] = 0.5
+        self.coordinator.opts[CONF_COLD_TEMP_DELAY] = 5
+        self.evaluate()
+        self.set_temperature(6.8)  # au-dessus de 6,5 °C
+        self.now += timedelta(minutes=1)
+        self.assertEqual(self.evaluate()[1], RULE_COLD_SUN)
+        self.assertEqual(self.coordinator._diag["froid"]["seuil_sortie"], 6.5)
+        self.now += timedelta(minutes=5)
         self.assertEqual(self.evaluate(), (100, RULE_DAY))
 
     def test_missing_temperature_keeps_cold_state(self):

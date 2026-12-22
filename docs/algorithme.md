@@ -136,13 +136,15 @@ flowchart TD
 
 ## Anti-rebond : récapitulatif
 
+Les valeurs indiquées dans cette page sont celles par défaut ; celles marquées réglables se modifient dans les [réglages avancés](options.md#réglages-avancés) de la configuration commune, pour tous les groupes.
+
 | Mécanisme | Valeur | Évite |
 | --- | --- | --- |
 | Délai de confirmation lumineuse | `10 min` (réglable) | Un nuage ou un phare qui ferait basculer jour / nuit. |
 | Écart entre seuils de luminosité | `200` / `500 lx` (réglables) | Les allers-retours autour d'un seuil unique. |
-| Hystérésis journée chaude | `2 °C` | Une révision de prévision qui rouvrirait les volets. |
-| Hystérésis mode froid | `2 °C` | Les allers-retours quand la température oscille autour du seuil. |
-| Confirmation du mode froid | `30 min` | Une variation passagère de température. |
+| Hystérésis journée chaude | `2 °C` (réglable) | Une révision de prévision qui rouvrirait les volets. |
+| Hystérésis mode froid | `2 °C` (réglable) | Les allers-retours quand la température oscille autour du seuil. |
+| Confirmation du mode froid | `30 min` (réglable) | Une variation passagère de température. |
 | Maintien du mode froid le soir | jusqu'au lendemain | Une réouverture après la fermeture du soir (coucher du soleil, ou nuit tombée avec un capteur). |
-| Confirmation de l'ensoleillement | `15 min` | Un nuage passager en mode froid. |
+| Confirmation de l'ensoleillement | `15 min` (réglable) | Un nuage passager en mode froid. |
 | Cible mémorisée par volet | — | Renvoyer un ordre identique, et écraser un déplacement manuel. |
