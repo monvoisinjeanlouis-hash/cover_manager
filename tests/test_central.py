@@ -3,11 +3,15 @@
 import inspect
 import unittest
 
-import voluptuous as vol
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 from homeassistant.config_entries import ConfigEntryState
+
+# Après Home Assistant, qui remplace voluptuous par sa couche de compatibilité
+# (probatio) à son import : importé avant, `vol.Invalid` serait une autre
+# classe que celle levée par les schémas de l'intégration.
+import voluptuous as vol  # noqa: E402
 
 from custom_components.cover_manager import panel
 from custom_components.cover_manager.config_flow import _central_schema, _options_schema
