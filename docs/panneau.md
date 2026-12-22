@@ -54,7 +54,25 @@ Sous la liste, un sélecteur permet d'ajouter un volet au groupe ; la croix d'un
 
 Sous l'état, le formulaire reprend toutes les options du groupe, par section : **Général** (nom), **Orientation de la façade**, **Horaires**, **Jour et nuit**, **Météo et soleil** et **Sécurité**. La barre en bas de page enregistre ou annule les modifications.
 
-Dans **Jour et nuit**, choisissez une méthode : seuls ses réglages sont affichés. Dans **Météo et soleil**, les blocs **Journée chaude** et **Journée froide (bêta)** ont chacun un interrupteur dans leur en-tête ; un bloc désactivé garde ses réglages, grisés.
+Dans **Jour et nuit**, choisissez une méthode : seuls ses réglages sont affichés.
+
+Dans **Météo et soleil**, les blocs **Journée chaude** et **Journée froide (bêta)** ont chacun un interrupteur dans leur en-tête. Leurs réglages sont présentés en étapes numérotées, chacune avec son explication : quand le mode s'active, quand le soleil compte, puis ce que font les volets. Un bloc désactivé se réduit à son en-tête ; ses réglages sont conservés et réapparaissent à la réactivation. Sans capteur de luminosité (méthode jour et nuit autre que **Capteur de luminosité**), le **seuil de soleil** de la journée froide est grisé : seul l'état du ciel de l'entité météo est alors utilisé.
+
+### Sections repliables
+
+Pour alléger la page, les sections **Orientation de la façade**, **Horaires**, **Jour et nuit**, **Météo et soleil** et **Sécurité** se replient d'un clic sur leur titre. Repliée, une section affiche un résumé de ses réglages :
+
+| Section | Résumé affiché |
+| --- | --- |
+| Orientation de la façade | Plage d'azimut éclairant la façade (« soleil entre 100° et 260° ») |
+| Horaires | Heures d'ouverture et de fermeture, et celles du week-end si elles sont renseignées |
+| Jour et nuit | Méthode choisie |
+| Météo et soleil | Modes actifs et leurs seuils (« chaleur dès 28 °C · froid sous 6 °C »), ou l'absence d'entité météo |
+| Sécurité | Nombre de capteurs d'ouverture |
+
+![Sections repliées](screenshots/sections-repliees.png)
+
+Le sélecteur **Commune / Propre au groupe** reste accessible sur une section repliée ; le résumé montre alors les valeurs qui s'appliquent au groupe. Les sections sont dépliées par défaut ; leur état est mémorisé dans le navigateur, pour tous les groupes et la configuration commune. Si l'enregistrement échoue à cause d'un réglage d'une section repliée (capteur de luminosité manquant), la section se déplie.
 
 Un rappel en bas du formulaire indique si les [réglages avancés](#réglages-avancés), communs à tous les groupes, s'écartent des valeurs par défaut, avec un lien vers la configuration commune.
 

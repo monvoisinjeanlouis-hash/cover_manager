@@ -170,6 +170,12 @@ const sectionByTitle = (el, title) => [...el.shadowRoot.querySelectorAll("sectio
 const statusCard = (el) => el.shadowRoot.getElementById("status").closest("section");
 const click = (el, sel) => el.shadowRoot.querySelector(sel).click();
 const tabByText = (el, text) => [...el.shadowRoot.querySelectorAll(".tab")].find((t) => t.textContent.includes(text));
+// Zone englobant plusieurs éléments, pour capturer une suite de sections.
+const unionOf = (els) => ({ getBoundingClientRect: () => {
+  const rs = els.map((e) => e.getBoundingClientRect());
+  const top = Math.min(...rs.map((r) => r.top)), left = Math.min(...rs.map((r) => r.left));
+  return { top, left, width: Math.max(...rs.map((r) => r.right)) - left, height: Math.max(...rs.map((r) => r.bottom)) - top };
+} });
 
 export const SCENARIOS = {
   "panneau-chaleur": {
@@ -276,6 +282,15 @@ export const SCENARIOS = {
   "section-securite": {
     now: WINTER, hass: () => makeHass({ rules: coldRules }),
     target: (el) => sectionByTitle(el, "Sécurité"), margin: 12,
+  },
+  "sections-repliees": {
+    now: WINTER, hass: () => makeHass({ rules: coldRules }),
+    act: async (el, wait) => {
+      for (const t of ["Orientation de la façade", "Horaires", "Jour et nuit", "Météo et soleil", "Sécurité"]) el._toggleFold(t);
+      await wait(100);
+      localStorage.clear();
+    },
+    target: (el) => unionOf([sectionByTitle(el, "Orientation de la façade"), sectionByTitle(el, "Sécurité")]), margin: 12,
   },
   "reglages-avances": {
     now: WINTER, hass: () => makeHass({ rules: coldRules }),
