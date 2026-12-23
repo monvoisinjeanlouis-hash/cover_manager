@@ -71,7 +71,8 @@ WEATHER_CONDITIONS = (
 
 # Configuration commune : chaque groupe hérite, section par section, des
 # réglages centraux ou garde les siens. Le nom, les volets, l'orientation de la
-# façade (azimut) et les capteurs d'ouverture restent propres à chaque groupe.
+# façade (azimut), les capteurs d'ouverture et l'activation des journées chaude
+# et froide (interrupteurs du groupe) restent propres à chaque groupe.
 CONF_INHERIT_SCHEDULE = "inherit_schedule"
 CONF_INHERIT_DAYNIGHT = "inherit_daynight"
 CONF_INHERIT_HEAT = "inherit_heat"
@@ -84,8 +85,8 @@ INHERITABLE_SECTIONS = {
         CONF_LUX_SENSOR, CONF_LUX_OPEN, CONF_LUX_CLOSE, CONF_LUX_DELAY,
     ),
     CONF_INHERIT_HEAT: (
-        CONF_WEATHER, CONF_HEAT_ENABLED, CONF_HEAT_THRESHOLD, CONF_HEAT_POSITION,
-        CONF_MIN_ELEVATION, CONF_COLD_ENABLED, CONF_COLD_THRESHOLD, CONF_OUTDOOR_TEMP,
+        CONF_WEATHER, CONF_HEAT_THRESHOLD, CONF_HEAT_POSITION,
+        CONF_MIN_ELEVATION, CONF_COLD_THRESHOLD, CONF_OUTDOOR_TEMP,
         CONF_COLD_OPEN_ENABLED, CONF_COLD_OPEN_START, CONF_COLD_OPEN_END, CONF_COLD_LUX,
         CONF_COLD_LUX_SENSOR,
     ),

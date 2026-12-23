@@ -8,7 +8,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN
+from .const import (
+    CONF_COLD_ENABLED,
+    CONF_HEAT_ENABLED,
+    CONF_INHERIT_HEAT,
+    DATA_CENTRAL,
+    DEFAULTS,
+    DOMAIN,
+)
 from .coordinator import CoverManagerConfigEntry, CoverManagerCoordinator
 from .panel import async_ensure_panel, async_setup_panel, async_unregister_panel
 
@@ -21,6 +28,25 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     # Fichiers statiques et API WebSocket du panneau : une seule fois par démarrage.
     await async_setup_panel(hass)
+    return True
+
+
+async def async_migrate_entry(
+    hass: HomeAssistant, entry: CoverManagerConfigEntry
+) -> bool:
+    """Met à jour les options d'un groupe enregistré par une version antérieure."""
+    if entry.version > 1:
+        return False  # Enregistré par une version plus récente.
+    if entry.minor_version < 2:
+        # L'activation des journées chaude et froide n'est plus héritée : un
+        # groupe qui héritait de la section garde la valeur commune qu'il appliquait.
+        options = dict(entry.options)
+        if {**entry.data, **options}.get(CONF_INHERIT_HEAT):
+            central = hass.data.get(DATA_CENTRAL) or {}
+            for key in (CONF_HEAT_ENABLED, CONF_COLD_ENABLED):
+                options[key] = central.get(key, DEFAULTS[key])
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
+        _LOGGER.info("%s : options migrées en version 1.2", entry.title)
     return True
 
 

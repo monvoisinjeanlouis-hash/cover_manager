@@ -1,11 +1,15 @@
 # Entités créées
 
-Pour chaque groupe, Simple Cover Manager crée un appareil portant le nom du groupe, avec deux entités :
+Pour chaque groupe, Simple Cover Manager crée un appareil portant le nom du groupe, avec quatre entités :
 
 | Entité | Rôle |
 | --- | --- |
 | Interrupteur **Automatisme actif** | Met le groupe en pause (`off`) ou le réactive (`on`). En pause, aucun ordre n'est envoyé. |
+| Interrupteur **Journée chaude** | Active ou désactive la [protection chaleur](chaleur.md) du groupe. |
+| Interrupteur **Journée froide** | Active ou désactive le mode journée froide (bêta) du groupe. |
 | Capteur **Règle active** | Règle appliquée, position cible et raison de la décision. |
+
+Les interrupteurs **Journée chaude** et **Journée froide** modifient directement l'option correspondante du groupe : ils restent synchronisés avec les bascules du panneau et du formulaire d'options, et conservent leur état après un redémarrage. Les changer recharge le groupe, comme un enregistrement depuis le panneau. Cette activation est toujours propre au groupe, même quand il hérite de la section **Météo et soleil** de la [configuration commune](panneau.md#configuration-commune).
 
 ## Capteur « Règle active »
 

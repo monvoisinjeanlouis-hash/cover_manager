@@ -127,6 +127,8 @@ def _central_schema(o: dict) -> vol.Schema:
 
 class CoverManagerConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
+    # 1.2 : activation des journées chaude et froide propre à chaque groupe.
+    MINOR_VERSION = 2
 
     async def async_step_user(self, user_input=None):
         if user_input is not None:

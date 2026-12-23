@@ -43,7 +43,7 @@ Le guide complet, pas à pas et illustré : **[Bien démarrer](docs/getting-star
 | [Capteurs d'ouverture](docs/ouvertures.md) | Blocage des fermetures, volets déplacés à la main. |
 | [Options](docs/options.md) | Toutes les options et leurs valeurs par défaut. |
 | [Algorithme de décision](docs/algorithme.md) | Priorités, schémas de décision, mécanismes anti-rebond. |
-| [Entités](docs/entites.md) | Interrupteur, capteur **Règle active** et ses attributs. |
+| [Entités](docs/entites.md) | Interrupteurs, capteur **Règle active** et ses attributs. |
 | [Dépannage](docs/depannage.md) | Problèmes fréquents, journaux, compatibilité. |
 
 ## Compatibilité

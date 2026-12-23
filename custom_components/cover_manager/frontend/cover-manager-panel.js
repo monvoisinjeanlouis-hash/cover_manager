@@ -171,9 +171,10 @@ const SECTIONS = [
     ],
     fields: [
       { key: "weather_entity", label: "Prévisions météo", type: "entity", domain: "weather" },
-      // Interrupteurs affichés dans l'en-tête de leur bloc.
-      { key: "heat_enabled", type: "hidden" },
-      { key: "cold_enabled", type: "hidden" },
+      // Interrupteurs affichés dans l'en-tête de leur bloc. `own` : propres au
+      // groupe, jamais hérités ni réglés dans la configuration commune.
+      { key: "heat_enabled", type: "hidden", own: true },
+      { key: "cold_enabled", type: "hidden", own: true },
       { key: "heat_threshold", label: "Seuil de journée chaude", type: "number", min: 10, max: 45, step: 0.5, unit: "°C max prévu" },
       { key: "heat_position", label: "Position en cas de chaleur", type: "number", min: 0, max: 100, step: 5, unit: "% ouvert" },
       { key: "min_elevation", label: "Élévation solaire minimale", type: "number", min: 0, max: 90, step: 1, unit: "°" },
@@ -248,8 +249,10 @@ const COVERS_FIELD = SECTIONS.flatMap((s) => s.fields).find((f) => f.type === "c
 
 // Réglages de chaque section héritable, indexés par drapeau d'héritage.
 const INHERIT_KEYS = Object.fromEntries(
-  SECTIONS.filter((s) => s.inherit).map((s) => [s.inherit, s.fields.map((f) => f.key)]),
+  SECTIONS.filter((s) => s.inherit).map((s) => [s.inherit, s.fields.filter((f) => !f.own).map((f) => f.key)]),
 );
+// Réglages propres au groupe placés dans une section héritable.
+const OWN_KEYS = new Set(SECTIONS.flatMap((s) => s.fields.filter((f) => f.own).map((f) => f.key)));
 
 // Réglages avancés : comparés aux valeurs par défaut pour signaler ceux qui ont été modifiés.
 const ADVANCED_SECTION = SECTIONS.find((s) => s.advanced);
@@ -478,7 +481,7 @@ class CoverManagerPanel extends HTMLElement {
       // Configuration commune : sections héritables et réglages avancés ; groupe : tout sauf ces derniers.
       if (central ? !section.inherit && !section.advanced : section.advanced) continue;
       for (const f of section.fields) {
-        if (f.key === "title") continue;
+        if (f.key === "title" || (central && f.own)) continue;
         const v = raw[f.key];
         // Un champ facultatif vide est omis, comme dans le formulaire natif.
         if (v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length && !f.required && f.type !== "multi")) continue;
@@ -817,6 +820,16 @@ class CoverManagerPanel extends HTMLElement {
     return (src || {}).cold_lux_sensor || this._luxSensor();
   }
 
+  // Valeurs affichées d'une section : celles de la configuration commune si
+  // elle est héritée, sauf les réglages propres au groupe (`own`). Dans la
+  // configuration commune, les blocs qu'ils activent restent dépliés.
+  _sectionValues(s, locked) {
+    const own = s.fields.filter((f) => f.own).map((f) => f.key);
+    if (this._mode === "central") return { ...this._draft, ...Object.fromEntries(own.map((k) => [k, true])) };
+    if (!locked) return this._draft;
+    return { ...this._centralValues(), ...Object.fromEntries(own.map((k) => [k, this._draft[k]])) };
+  }
+
   // Section héritée de la configuration commune dans le groupe affiché.
   _locked(s) {
     return this._mode !== "central" && !!s.inherit && !!this._draft[s.inherit];
@@ -870,9 +883,13 @@ class CoverManagerPanel extends HTMLElement {
         // Un bloc désactivé est replié sur son titre : ses réglages restent dans le brouillon
         // (et sont enregistrés), pour les retrouver à la réactivation.
         const on = !g.toggle || !!src[g.toggle];
-        const sw = g.toggle ? `<span class="sw" title="${on ? "Activé" : "Désactivé"}">
+        // Un interrupteur propre au groupe reste modifiable dans une section héritée,
+        // et n'apparaît pas dans la configuration commune.
+        const own = OWN_KEYS.has(g.toggle);
+        const toggle = g.toggle && !(own && this._mode === "central");
+        const sw = toggle ? `<span class="sw" title="${on ? "Activé" : "Désactivé"}">
             <input type="checkbox" data-key="${g.toggle}" data-bool data-rerender aria-label="${esc(g.title)} : activer"
-              ${on ? "checked" : ""} ${locked ? "disabled" : ""}><span></span></span>` : "";
+              ${on ? "checked" : ""} ${locked && !own ? "disabled" : ""}><span></span></span>` : "";
         const fieldsOf = (keys) => s.fields.filter((f) => keys.includes(f.key))
           .map((f) => this._field(f, src, locked || !on)).join("");
         const gridHtml = g.steps ? g.steps.map((st, i) => this._step(st, i + 1, fieldsOf(st.keys), src, locked || !on, g.tone)).join("")
@@ -881,7 +898,7 @@ class CoverManagerPanel extends HTMLElement {
         <div class="subgroup ${on ? "" : "off"}">
           <div class="subgroup-head">${this._icon(g.icon, locked || !on ? "grey" : g.tone, 28)}
             <span class="lname grow">${esc(g.title)}</span>
-            ${g.toggle ? `<span class="sub small">${on ? "Activé" : "Désactivé"}</span>` : ""}${sw}</div>
+            ${toggle ? `<span class="sub small">${on ? "Activé" : "Désactivé"}</span>` : ""}${sw}</div>
           ${on ? `${this._hint(g.description)}${gridHtml}` : ""}
         </div>`;
       }).join("")}`;
@@ -893,7 +910,7 @@ class CoverManagerPanel extends HTMLElement {
       : SECTIONS.filter((s) => !s.advanced && !(this._coversInStatus && s.fields.some((f) => f.type === "covers")));
     return list.map((s) => {
       const locked = this._locked(s);
-      const src = locked ? this._centralValues() : this._draft;
+      const src = this._sectionValues(s, locked);
       const count = s.fields[0].type === "covers" ? `<span class="count">${(this._draft.covers || []).length}</span>` : "";
       const folded = s.advanced ? !this._advancedOpen : !!s.foldable && this._foldedSections.has(s.title);
       const body = folded ? "" : s.daynight ? this._dayNightBody(s, src, locked) : this._fieldsBody(s, src, locked);
@@ -917,7 +934,8 @@ class CoverManagerPanel extends HTMLElement {
           ${this._mode !== "central" && s.inherit ? this._inheritToggle(s) : ""}
         </div>
         ${!folded && locked ? `<div class="note"><ha-icon icon="mdi:link-variant"></ha-icon>
-          <span class="grow">Valeurs de la configuration commune, en lecture seule ici.</span>
+          <span class="grow">Valeurs de la configuration commune, en lecture seule ici${s.fields.some((f) => f.own)
+            ? ", sauf l'activation des journées chaude et froide, propre à chaque groupe" : ""}.</span>
           <button type="button" class="link" data-goto-central>Modifier la configuration commune</button></div>` : ""}
         ${body}
         ${!folded && s.advanced ? `<div class="row wrap">

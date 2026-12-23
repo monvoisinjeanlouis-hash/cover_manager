@@ -45,11 +45,11 @@ Voir [Journées chaudes](chaleur.md) et [Journées froides](froid.md).
 | Option | Par défaut | Commune | Description |
 | --- | --- | --- | --- |
 | Prévisions météo | aucune | oui | Entité `weather` avec prévisions quotidiennes. **Obligatoire** pour les journées chaudes et froides, même avec une sonde extérieure. |
-| Journée chaude : activer | activé | oui | Interrupteur du bloc **Journée chaude**. |
+| Journée chaude : activer | activé | non | Interrupteur du bloc **Journée chaude**, et entité du même nom. Propre à chaque groupe, même quand la section est héritée. |
 | Seuil de journée chaude | `28 °C` | oui | Maximum prévu à partir duquel la journée est chaude. |
 | Position en cas de chaleur | `30 %` | oui | Ouverture demandée quand le soleil est sur la façade. |
 | Élévation solaire minimale | `15°` | oui | Hauteur minimale du soleil pour la protection chaleur. |
-| Journée froide : activer | désactivé | oui | Interrupteur du bloc **Journée froide (bêta)**. |
+| Journée froide : activer | désactivé | non | Interrupteur du bloc **Journée froide (bêta)**, et entité du même nom. Propre à chaque groupe, même quand la section est héritée. |
 | Seuil de froid | `6 °C` | oui | Température actuelle à partir de laquelle (et en dessous) le mode froid s'active ; il prend fin `2 °C` au-dessus par défaut ([hystérésis](#réglages-avancés)). |
 | Sonde de température extérieure | aucune | oui | Capteur `sensor` de classe `temperature`. Prioritaire sur la température de l'entité météo, qui prend le relais si la sonde est indisponible. |
 | Capteur de soleil | aucun | oui | Mode froid, facultatif : capteur `sensor` de classe `illuminance` comparé au seuil de soleil. Sans lui, le capteur de luminosité du jour et nuit sert. |

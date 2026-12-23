@@ -10,7 +10,7 @@ const DEFAULTS = {
 };
 const CENTRAL = {
   ...DEFAULTS, open_time: "07:30:00", close_time: "21:30:00", weather_entity: "weather.maison",
-  lux_sensor: "sensor.luminosite_exterieure", cold_enabled: true,
+  lux_sensor: "sensor.luminosite_exterieure",
   outdoor_temp_sensor: "sensor.temperature_exterieure",
   cold_temp_delay: 20, sunny_conditions: ["sunny", "partlycloudy", "cloudy"],
 };
@@ -55,7 +55,8 @@ function makeHass({ rules, covers = {}, extra = {}, sunUp = true, inherit = true
   st("binary_sensor.porte_fenetre_cuisine", "off", { friendly_name: "Porte-fenêtre cuisine (ouverture)" });
   const entries = GROUPS.map((g) => {
     const flags = inherit ? { inherit_schedule: true, inherit_daynight: true, inherit_heat: true } : {};
-    const options = { ...DEFAULTS, covers: g.covers, ...g.own, ...flags };
+    // Activation des journées chaude et froide : propre à chaque groupe, jamais héritée.
+    const options = { ...DEFAULTS, cold_enabled: true, covers: g.covers, ...g.own, ...flags };
     const sensor = `sensor.${slug(g.id)}_regle_active`;
     const sw = `switch.${slug(g.id)}_automatisme_actif`;
     const rule = rules[g.id] || { state: "day", attributes: {} };
@@ -66,7 +67,10 @@ function makeHass({ rules, covers = {}, extra = {}, sunUp = true, inherit = true
     entities[sw] = { entity_id: sw, platform: "cover_manager", device_id: `dev_${g.id}` };
     return {
       entry_id: g.id, title: g.title, state: "loaded", options,
-      effective: { ...options, ...(inherit ? CENTRAL : {}), azimuth_min: options.azimuth_min, azimuth_max: options.azimuth_max },
+      effective: {
+        ...options, ...(inherit ? CENTRAL : {}), azimuth_min: options.azimuth_min, azimuth_max: options.azimuth_max,
+        heat_enabled: options.heat_enabled, cold_enabled: options.cold_enabled,
+      },
       switch_entity: sw, sensor_entity: sensor,
     };
   });
@@ -305,6 +309,10 @@ export const SCENARIOS = {
   "heritage-groupe": {
     now: WINTER, hass: () => makeHass({ rules: coldRules }),
     target: (el) => sectionByTitle(el, "Horaires"), margin: 12,
+  },
+  "heritage-meteo": {
+    now: WINTER, hass: () => makeHass({ rules: coldRules }),
+    target: (el) => sectionByTitle(el, "Météo et soleil"), margin: 12, crop: { maxH: 900 },
   },
   "nouveau-groupe": {
     now: WINTER, hass: () => makeHass({ rules: coldRules }),

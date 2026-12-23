@@ -96,7 +96,7 @@ Trois sections peuvent être héritées :
 | --- | --- |
 | Horaires | Heures d'ouverture et de fermeture, horaires du week-end |
 | Jour et nuit | Méthode (horaires seuls, soleil ou capteur) et tous ses réglages |
-| Météo et soleil | Entité météo, journée chaude (activation, seuil, position, élévation minimale), journée froide (activation, seuil, sonde extérieure, plage d'ouverture garantie) |
+| Météo et soleil | Entité météo, journée chaude (seuil, position, élévation minimale), journée froide (seuil, sonde extérieure, plage d'ouverture garantie) |
 
 Dans chaque groupe, ces sections portent un sélecteur **Commune / Propre au groupe** :
 
@@ -107,7 +107,9 @@ Dans chaque groupe, ces sections portent un sélecteur **Commune / Propre au gro
 
 L'héritage porte sur la section entière : une option facultative absente de la configuration commune (horaires du week-end, capteur de luminosité, entité météo, sonde extérieure) ne s'applique pas non plus au groupe qui en hérite. Les réglages propres au groupe sont conservés pendant l'héritage et réapparaissent si la section redevient personnalisée.
 
-Le nom du groupe, ses volets, l'**orientation de la façade** et les **capteurs d'ouverture** ne sont jamais hérités.
+Le nom du groupe, ses volets, l'**orientation de la façade**, les **capteurs d'ouverture** et l'**activation des journées chaude et froide** ne sont jamais hérités. Dans une section **Météo et soleil** héritée, les interrupteurs **Journée chaude** et **Journée froide** restent donc modifiables ; la configuration commune ne les affiche pas.
+
+![Section Météo et soleil héritée : activation propre au groupe](screenshots/heritage-meteo.png)
 
 Les groupes créés avant la configuration commune gardent leurs propres réglages jusqu'à ce que vous choisissiez **Commune**. La configuration commune est conservée après un redémarrage ; tant qu'elle n'a pas été modifiée, elle contient les valeurs par défaut.
 
