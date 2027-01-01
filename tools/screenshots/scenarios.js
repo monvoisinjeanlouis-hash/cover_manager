@@ -120,8 +120,8 @@ const hotRules = {
     chaleur: { max_prevu: 31, seuil: 28, journee_chaude: true, active: true, evaluee: true, azimut: 196, elevation: 52, azimut_min: 100, azimut_max: 260, elevation_min: 15, facade_ensoleillee: true },
     prevision: prevision(31), froid: { ...froidOff, temperature: 27 },
     prochains: [
+      { type: "ouverture", heure: "2026-07-15T17:20:00+02:00", cible: 100, soleil: false, selon_luminosite: false, statut: "calcule", motif: "fin_chaleur" },
       { type: "fermeture", heure: "2026-07-15T21:30:00+02:00", cible: 0, soleil: false, selon_luminosite: true, statut: "horaire", jours_observes: 14 },
-      { type: "ouverture", heure: "2026-07-16T07:30:00+02:00", cible: 100, soleil: false, selon_luminosite: true, statut: "horaire", jours_observes: 14 },
     ],
   }, {
     since: "2026-07-15T13:05:00+02:00",
@@ -147,10 +147,7 @@ const coldDetails = (o = {}) => ({
   jour: true, luminosite: lux(18200),
   chaleur: { max_prevu: 4, seuil: 28, journee_chaude: false, active: true, evaluee: true },
   prevision: prevision(4),
-  prochains: [
-    { type: "fermeture", heure: "2026-12-21T17:00:00+01:00", cible: 0, soleil: true, selon_luminosite: true, statut: "estime", jours_observes: 14, au_plus_tot: "2026-12-21T16:45:00+01:00", au_plus_tard: "2026-12-21T17:15:00+01:00" },
-    { type: "ouverture", heure: "2026-12-22T07:30:00+01:00", cible: 100, soleil: false, selon_luminosite: true, statut: "horaire", jours_observes: 14 },
-  ],
+  prochains: [{ type: "fermeture", heure: "2026-12-21T16:40:00+01:00", cible: 0, soleil: false, selon_luminosite: false, statut: "calcule", motif: "fin_soleil" }],
   ...o,
 });
 const coldFroid = (o = {}) => ({
@@ -168,6 +165,7 @@ const coldRules = {
   }), { since: "2026-12-21T09:20:00+01:00" }),
   bureau: rule("cold", 0, "froid (3 °C), façade à l'ombre : volets fermés pour limiter les pertes", coldDetails({
     froid: coldFroid({ azimut: 158, elevation: 15, azimut_min: 280, azimut_max: 80, soleil_mesure: false, facade_ensoleillee: false }),
+    prochains: [{ type: "ouverture", heure: "2026-12-21T11:00:00+01:00", cible: 100, soleil: false, selon_luminosite: false, statut: "horaire", motif: "plage_garantie" }],
   }), { since: "2026-12-21T07:30:00+01:00", volets: volets([["cover.bureau", 0, "a_la_cible", 0]]) }),
 };
 
@@ -202,6 +200,7 @@ export const SCENARIOS = {
         ...coldRules,
         sejour: rule("cold", 0, "froid (3 °C), ciel couvert (cloudy) : volets fermés pour limiter les pertes", coldDetails({
           froid: coldFroid({ meteo: "cloudy", ciel_degage: false, azimut: 141, elevation: 8, azimut_min: 100, azimut_max: 260, soleil_mesure: false, facade_ensoleillee: false }),
+          prochains: [{ type: "ouverture", heure: "2026-12-21T11:00:00+01:00", cible: 100, soleil: false, selon_luminosite: false, statut: "horaire", motif: "plage_garantie" }],
         }), { since: "2026-12-21T07:30:00+01:00", volets: volets([["cover.baie_sejour", 0, "a_la_cible", 0], ["cover.fenetre_salon", 0, "a_la_cible", 0], ["cover.porte_fenetre_cuisine", 0, "a_la_cible", 0]]) }),
       },
       covers: { "cover.baie_sejour": 0, "cover.fenetre_salon": 0, "cover.porte_fenetre_cuisine": 0 },
@@ -216,6 +215,7 @@ export const SCENARIOS = {
         sejour: rule("cold_open", 100, "froid (9 °C), plage d'ouverture garantie (11:00–15:00)", coldDetails({
           froid: coldFroid({ temperature: 8.6, meteo: "cloudy", ciel_degage: false, azimut: 205, elevation: 17, azimut_min: 100, azimut_max: 260,
             soleil_mesure: false, facade_ensoleillee: false, dans_plage_ouverte: true, changement_temperature: "2026-12-21T14:12:00+01:00" }),
+          prochains: [{ type: "fermeture", heure: "2026-12-21T15:00:00+01:00", cible: 0, soleil: false, selon_luminosite: false, statut: "horaire", motif: "fin_plage_garantie", sauf_soleil: true }],
         }), { since: "2026-12-21T11:00:00+01:00", volets: volets([["cover.baie_sejour", 100, "a_la_cible", 100], ["cover.fenetre_salon", 100, "a_la_cible", 100], ["cover.porte_fenetre_cuisine", 100, "a_la_cible", 100]]) }),
       },
     }),

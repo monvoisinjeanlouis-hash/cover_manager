@@ -71,33 +71,46 @@ function relative(date, now) {
   return `dans ${h} h${m ? ` ${pad(m)}` : ""}`;
 }
 
-// Prochain changement en clair : heure exacte, estimée d'après les jours
-// précédents, ou seuil de lumière attendu quand l'heure estimée est dépassée.
-// `at` formate une heure ; `luminosite` vient des détails du capteur de règle.
+// Prochain mouvement en clair : heure exacte, estimée d'après les jours précédents
+// ou la course du soleil, ou seuil de lumière attendu quand l'heure estimée est
+// dépassée. `at` formate une heure ; `luminosite` vient des détails du capteur de règle.
+const MOVES = {
+  chaleur: { label: (e) => `Fermeture à ${e.cible} %`, hint: "journée chaude, soleil sur la façade" },
+  fin_chaleur: { label: () => "Réouverture", hint: "le soleil quitte la façade" },
+  soleil_froid: { label: () => "Ouverture", hint: "soleil sur la façade, si le ciel est dégagé" },
+  fin_soleil: { label: () => "Fermeture", hint: "le soleil quitte la façade, plus tôt s'il se voile" },
+  plage_garantie: { label: () => "Ouverture", hint: "plage garantie" },
+  fin_plage_garantie: { label: () => "Fermeture", hint: "fin de la plage garantie" },
+};
+
 function describeChange(e, luminosite, at) {
   const up = e.type === "ouverture";
   const date = new Date(e.heure);
   const clock = (iso) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-  const limit = luminosite?.[up ? "seuil_ouverture" : "seuil_fermeture"];
+  const around = at(date).replace(/\d+:\d+$/, "vers $&");
+  const move = MOVES[e.motif];
+  const hints = [];
+  let when = at(date);
   if (e.statut === "retard") {
-    const when = `${up ? "dès" : "sous"} ${limit} lx`;
-    return {
-      short: `${up ? ">" : "<"} ${limit} lx`, when,
-      hint: e.inhabituel ? `plus ${up ? "sombre" : "clair"} que d'habitude à cette heure` : "attendue d'un moment à l'autre",
-    };
+    when = `${up ? "dès" : "sous"} ${luminosite?.[up ? "seuil_ouverture" : "seuil_fermeture"]} lx`;
+    hints.push(e.inhabituel ? `plus ${up ? "sombre" : "clair"} que d'habitude à cette heure` : "attendue d'un moment à l'autre");
+  } else if (e.statut === "estime") {
+    when = around;
+    hints.push(e.jours_observes
+      ? `entre ${clock(e.au_plus_tot)} et ${clock(e.au_plus_tard)}, d'après ${e.jours_observes} jours`
+      : `approximatif, d'après le ${up ? "lever" : "coucher"} du soleil`);
+  } else if (e.statut === "borne") {
+    when = `${at(date)} ${up ? "au plus tôt" : "au plus tard"}`;
+    hints.push("selon la luminosité");
+  } else if (e.statut === "calcule") {
+    when = around;
+  } else if (e.statut === "confirme") {
+    hints.push(move ? "changement d'ensoleillement confirmé" : "seuil de lumière franchi");
   }
-  if (e.statut === "estime") {
-    return {
-      short: `~${at(date)}`, when: at(date).replace(/\d+:\d+$/, "vers $&"),
-      hint: e.jours_observes
-        ? `entre ${clock(e.au_plus_tot)} et ${clock(e.au_plus_tard)}, d'après ${e.jours_observes} jours`
-        : `approximatif, d'après le ${up ? "lever" : "coucher"} du soleil`,
-    };
-  }
-  if (e.statut === "borne") {
-    return { short: at(date), when: `${at(date)} ${up ? "au plus tôt" : "au plus tard"}`, hint: "selon la luminosité" };
-  }
-  return { short: at(date), when: at(date), hint: e.statut === "confirme" ? "seuil de lumière franchi" : "" };
+  if (move && e.statut !== "confirme") hints.push(move.hint);
+  if (e.sauf_soleil) hints.push("sauf si le soleil est sur la façade");
+  if (e.si_froid) hints.push("s'il fait encore froid");
+  return { label: move ? move.label(e) : up ? "Ouverture" : "Fermeture", when, hint: hints.join(", ") };
 }
 
 // Ordre d'arrivée : un changement attendu d'un moment à l'autre passe en premier.
@@ -262,12 +275,17 @@ class CoverManagerCard extends HTMLElement {
       if (counts[key]) parts.push(`${counts[key]} ${RULES[key].label.toLowerCase()}`);
     }
     // Prochain changement, tous groupes confondus.
-    const next = groups
+    const changes = groups
       .filter((g) => g.state?.state !== "paused")
       .flatMap((g) => (g.state?.attributes.prochains_changements || []).map((e) => ({ ...e, group: g.name, lux: g.state.attributes.details?.luminosite })))
       .map((e) => ({ ...e, date: new Date(e.heure) }))
       .filter((e) => e.date > now)
-      .sort((a, b) => changeOrder(a) - changeOrder(b))[0];
+      .sort((a, b) => changeOrder(a) - changeOrder(b))
+      .map((e) => ({ ...e, text: describeChange(e, e.lux, (d) => dayTime(d, now)) }));
+    const [next] = changes;
+    // Groupes concernés par ce même mouvement, à la même heure.
+    const same = changes.filter((e) => e.text.label === next.text.label && e.text.when === next.text.when);
+    const who = same.length < 2 ? next?.group : same.length === groups.length ? "Tous les groupes" : `${same.length} groupes`;
 
     // La scène montre l'ouverture moyenne des volets pilotés.
     const targets = groups.map((g) => g.state?.attributes.position_cible).filter((t) => t != null);
@@ -283,7 +301,7 @@ class CoverManagerCard extends HTMLElement {
           ${title ? `<div class="name">${esc(title)}</div>` : ""}
           <div class="sub">${esc(parts.join(" · "))}</div>
           ${next ? `<div class="next"><ha-icon icon="${next.type === "ouverture" ? "mdi:arrow-up" : "mdi:arrow-down"}"></ha-icon>
-            ${esc(next.group)} · ${next.type} ${esc(describeChange(next, next.lux, (d) => dayTime(d, now)).when)}</div>` : ""}
+            ${esc(who)} · ${esc(next.text.label.toLowerCase())} ${esc(next.text.when)}</div>` : ""}
         </div>
       </div>
       ${art ? this._scene(avg, night, hot) : ""}
@@ -428,9 +446,9 @@ class CoverManagerCard extends HTMLElement {
         const up = e.type === "ouverture";
         const icon = e.soleil ? (up ? "mdi:weather-sunset-up" : "mdi:weather-sunset-down")
           : (up ? "mdi:arrow-up-bold" : "mdi:arrow-down-bold");
-        const { when, hint } = describeChange(e, d.luminosite, (t) => dayTime(t, now));
+        const { label, when, hint } = describeChange(e, d.luminosite, (t) => dayTime(t, now));
         chips.push(chip(
-          icon, `${up ? "Ouverture" : "Fermeture"} ${when}`,
+          icon, `${label} ${when}`,
           up ? RULES.day.color : RULES.night.color,
           [e.statut === "retard" ? "" : relative(date, now), hint].filter(Boolean).join(" — "),
         ));

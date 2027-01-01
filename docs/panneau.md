@@ -17,7 +17,6 @@ L'en-tête résume le nombre de groupes et de volets, et indique si tous les aut
 | **Température** | Température extérieure (sonde, sinon météo) et état du ciel ; bleu en journée froide. |
 | **Maximum prévu** | Maximum du jour ; rouge en journée chaude. |
 | **Luminosité** | Mesure du capteur, s'il y en a un. |
-| **Prochain changement** | Prochaine ouverture (↑) ou fermeture (↓), tous groupes confondus ; `~` signale une heure [estimée](horaires-jour-nuit.md#heures-estimées). Les groupes en pause ou **En attente** sont ignorés. |
 | **Volets à surveiller** | Nombre de volets à la fermeture bloquée, indisponibles ou déplacés à la main, seulement s'il y en a. |
 
 Un badge rouge affichant « — » signale une mesure indisponible. Si les groupes utilisent des entités différentes, l'en-tête montre celle du premier groupe qui en a une.

@@ -26,7 +26,15 @@ from .const import (
     FORECAST_RETRY,
     INHERITABLE_SECTIONS,
 )
-from .daylight import EVENING, MORNING, Estimate, LightKey
+from .daylight import (
+    EVENING,
+    MORNING,
+    Estimate,
+    LightKey,
+    facade_intervals,
+    get_observer,
+    round_time,
+)
 
 # Un ordre envoyé récemment explique qu'un volet ne soit pas encore à la cible.
 ORDER_GRACE = timedelta(minutes=2)
@@ -111,6 +119,8 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._forecast_max: float | None = None
         self._forecast_date: date | None = None
         self._forecast_fetched: datetime | None = None
+        # Périodes de soleil sur la façade, calculées une fois par jour et par réglage.
+        self._facade_cache: dict[tuple, list[tuple[datetime, datetime]]] = {}
         self._unsub = None
 
     # ------------------------------------------------------------ config
@@ -406,6 +416,169 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         **light.get(kind, {}),
                     }
         return sorted(found.values(), key=lambda e: e["heure"])
+
+    def _announced(self, now: datetime, rule: str) -> list[dict]:
+        """Prochains mouvements possibles depuis la règle actuelle, dans l'ordre.
+
+        La nuit, la prochaine ouverture ; le jour, la fermeture du soir, précédée
+        du mouvement dû au soleil sur la façade (chaleur) ou remplacée par
+        celui du mode froid. En attente, l'état jour / nuit est inconnu : rien
+        n'est annoncé. `motif` distingue ces mouvements du rythme jour / nuit.
+        """
+        if rule == RULE_WAITING:
+            return []
+        if rule == RULE_NIGHT:
+            morning = self._upcoming(now, "ouverture")
+            return self._cold_mornings(now, morning) if self._cold else morning
+        evening = self._upcoming(now, "fermeture")
+        limit = datetime.fromisoformat(evening[0]["heure"]) if evening else None
+        o = self.opts
+
+        def before_evening(event: dict | None) -> list[dict]:
+            if event is None or (limit and datetime.fromisoformat(event["heure"]) >= limit):
+                return []
+            return [event]
+
+        if rule in (RULE_HEAT, RULE_DAY):
+            if not self._heat:
+                return evening
+            spans = self._facade_sun(now, o[CONF_MIN_ELEVATION])
+            if rule == RULE_HEAT:
+                end = next((b for a, b in spans if a <= now < b), None)
+                move = end and self._move("ouverture", end, 100, "fin_chaleur")
+            else:
+                start = next((a for a, _ in spans if a > now), None)
+                move = start and self._move(
+                    "fermeture", start, int(o[CONF_HEAT_POSITION]), "chaleur"
+                )
+            return [*before_evening(move), *evening]
+
+        if rule == RULE_COLD:
+            # Déjà fermés : la fermeture du soir ne changerait rien.
+            return [
+                e for e in self._cold_openings(now, now)
+                if not limit or datetime.fromisoformat(e["heure"]) < limit
+            ]
+
+        # Ouverts par le mode froid : ils se ferment quand sa raison disparaît.
+        spans = self._facade_sun(now, o[CONF_COLD_MIN_ELEVATION])
+        guaranteed = self._guaranteed(now)
+        delay = timedelta(minutes=o[CONF_COLD_SUN_DELAY])
+        event = None
+        closing = None
+        if rule == RULE_COLD_SUN:
+            pending = self._since.get("cold_sun")
+            if pending is not None:
+                closing = pending + delay
+                event = self._move("fermeture", closing, 0, "fin_soleil", "confirme")
+            elif end := next((b for a, b in spans if a <= now < b), None):
+                closing = end + delay
+                event = self._move("fermeture", closing, 0, "fin_soleil")
+        if guaranteed and (
+            rule == RULE_COLD_OPEN
+            or (closing is not None and guaranteed[0] <= closing < guaranteed[1])
+        ):
+            # Le soleil, s'il est confirmé d'ici là, prend le relais de la plage.
+            sun_end = next(
+                (b for a, b in spans if a + delay <= guaranteed[1] < b), None
+            )
+            if sun_end and self._diag["froid"].get("ciel_degage"):
+                event = self._move("fermeture", sun_end + delay, 0, "fin_soleil")
+            else:
+                event = self._move(
+                    "fermeture", guaranteed[1], 0, "fin_plage_garantie", "horaire"
+                )
+                event["sauf_soleil"] = sun_end is not None
+        return before_evening(event) or evening
+
+    @staticmethod
+    def _move(
+        kind: str, when: datetime, target: int, reason: str, status: str = "calcule"
+    ) -> dict:
+        """Mouvement dû au soleil ou au mode froid ; `calcule` : d'après la course du soleil."""
+        if status == "calcule":
+            when = round_time(when, 1)
+        return {
+            "type": kind, "heure": when.replace(microsecond=0).isoformat(), "cible": target,
+            "soleil": False, "selon_luminosite": False, "statut": status, "motif": reason,
+        }
+
+    def _facade_sun(
+        self, day: datetime, min_elevation: float
+    ) -> list[tuple[datetime, datetime]]:
+        """Périodes où le soleil éclaire la façade ce jour-là."""
+        o = self.opts
+        key = (day.date(), o[CONF_AZIMUTH_MIN], o[CONF_AZIMUTH_MAX], min_elevation)
+        if key not in self._facade_cache:
+            self._facade_cache = {
+                k: v for k, v in self._facade_cache.items() if k[0] >= dt_util.now().date()
+            }
+            self._facade_cache[key] = facade_intervals(get_observer(self.hass), *key)
+        return self._facade_cache[key]
+
+    def _guaranteed(self, day: datetime) -> tuple[datetime, datetime] | None:
+        """Plage d'ouverture garantie ce jour-là, dans les limites de la plage horaire."""
+        start, end, _ = self._cold_open(day)
+        if start is None or end is None:
+            return None
+        window = self._window(day, cold=True)
+        begin, finish = (
+            datetime.combine(day.date(), t, tzinfo=day.tzinfo)
+            for t in (max(start, window["open"]), min(end, window["close"]))
+        )
+        return (begin, finish) if begin < finish else None
+
+    def _cold_openings(
+        self, now: datetime, earliest: datetime, light: dict | None = None
+    ) -> list[dict]:
+        """Ouvertures possibles en mode froid à partir de `earliest`, le même jour.
+
+        `light` est l'ouverture que la lumière du matin permettrait : elle est
+        reprise telle quelle si le soleil est alors déjà sur la façade.
+        """
+        o = self.opts
+        delay = timedelta(minutes=o[CONF_COLD_SUN_DELAY])
+        found = []
+        pending = self._since.get("cold_sun")
+        if light is None and pending is not None:
+            found.append(
+                self._move("ouverture", pending + delay, 100, "soleil_froid", "confirme")
+            )
+        else:
+            for start, end in self._facade_sun(earliest, o[CONF_COLD_MIN_ELEVATION]):
+                if start <= earliest < end and light is not None:
+                    found.append({**light, "motif": "soleil_froid"})
+                    break
+                if start > earliest and start + delay < end:
+                    found.append(self._move("ouverture", start + delay, 100, "soleil_froid"))
+                    break
+        guaranteed = self._guaranteed(earliest)
+        if guaranteed and guaranteed[0] > now:
+            opening = self._move(
+                "ouverture", guaranteed[0], 100, "plage_garantie", "horaire"
+            )
+            # Après le début de la plage garantie, le soleil n'ouvre plus rien.
+            found = [e for e in found if e["heure"] < opening["heure"]] + [opening]
+        return found
+
+    def _cold_mornings(self, now: datetime, morning: list[dict]) -> list[dict]:
+        """Prochaine ouverture quand la nuit tombe ou s'achève en mode froid."""
+        # Après un ciel très sombre, la plage garantie rouvre encore aujourd'hui.
+        guaranteed = self._guaranteed(now)
+        today = guaranteed is not None and guaranteed[0] > now
+        if not morning:
+            return [
+                self._move("ouverture", guaranteed[0], 100, "plage_garantie", "horaire")
+            ] if today else []
+        light = datetime.fromisoformat(morning[0]["heure"])
+        if light.date() > now.date() and today:
+            return [self._move("ouverture", guaranteed[0], 100, "plage_garantie", "horaire")]
+        found = self._cold_openings(now, light, morning[0])
+        if light.date() > now.date():
+            # Le mode froid de demain dépendra de la température de demain.
+            for event in found:
+                event["si_froid"] = True
+        return found
 
     def _light_change(
         self, kind: str, limit: datetime, bound: datetime, now: datetime, confirming: bool
@@ -916,13 +1089,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         "depuis": since.isoformat(),
                         "echeance": (since + delay).isoformat(),
                     }
-            # Prochain changement possible depuis l'état actuel, pour les tableaux
-            # de bord : l'ouverture si les volets sont fermés pour la nuit, la
-            # fermeture sinon. En attente, l'état jour / nuit est inconnu : rien
-            # n'est annoncé.
-            details["prochains"] = [] if rule == RULE_WAITING else self._upcoming(
-                now, "ouverture" if rule == RULE_NIGHT else "fermeture"
-            )
+            details["prochains"] = self._announced(now, rule)
         return {
             "target": target, "rule": rule, "reason": reason, "blocked_by": blocked_by,
             "forecast_max": self._forecast_max,

@@ -58,6 +58,21 @@ La lumière décide, mais le panneau et la carte annoncent une heure probable po
 - L'apprentissage utilise l'historique de Home Assistant (intégration `recorder`), puis est conservé même si cet historique est purgé. Le capteur ne doit pas être exclu de l'historique.
 - Changer de capteur, de seuil ou de délai relance l'apprentissage depuis l'historique disponible.
 
+### Mouvements des journées chaudes et froides
+
+En [journée chaude](chaleur.md) ou [froide](froid.md), le panneau et la carte annoncent aussi les mouvements dus au soleil. L'heure où il atteint et quitte la façade est calculée d'après l'orientation et l'élévation minimale.
+
+| Situation | Annonce |
+| --- | --- |
+| Journée chaude, soleil pas encore sur la façade | **Fermeture à 30 %** à l'arrivée du soleil, puis la fermeture du soir. |
+| Journée chaude, soleil sur la façade | **Réouverture** quand le soleil quitte la façade, puis la fermeture du soir. |
+| Froid, volets fermés | **Ouverture** à l'arrivée du soleil ou au début de la plage garantie ; rien s'il n'y en a plus aujourd'hui. |
+| Froid, ouverts par le soleil | **Fermeture** quand le soleil quitte la façade, ou à la fin de la plage garantie. |
+| Froid, plage garantie | **Fermeture** à la fin de la plage, ou plus tard si le soleil prend le relais. |
+| Nuit, en mode froid | **Ouverture** du lendemain, s'il fait encore froid. |
+
+La course du soleil est connue, pas les nuages : en mode froid, ces heures supposent un ciel dégagé.
+
 ### Au démarrage de Home Assistant
 
 Au démarrage ou au rechargement de l'intégration, le jour et la nuit ne sont pas encore connus. Dans la plage horaire, **aucun ordre n'est envoyé** avant confirmation lumineuse (règle **En attente**, `waiting`) : les volets gardent leur position, notamment pendant le démarrage de Zigbee2MQTT.

@@ -55,7 +55,7 @@ class Estimate:
     days: int  # Nombre de jours observés ; 0 : d'après le lever ou le coucher du soleil.
 
 
-def _observer(hass: HomeAssistant):
+def get_observer(hass: HomeAssistant):
     from astral import Observer
 
     return Observer(hass.config.latitude, hass.config.longitude, hass.config.elevation)
@@ -87,6 +87,49 @@ def time_of_elevation(observer, day: date, target: float, kind: str) -> datetime
         else:
             high = middle
     return dt_util.as_local(low)
+
+
+def facade_intervals(
+    observer, day: date, azimuth_min: float, azimuth_max: float, min_elevation: float
+) -> list[tuple[datetime, datetime]]:
+    """Périodes du jour où le soleil éclaire une façade (mêmes critères que le moteur)."""
+    from astral.sun import azimuth
+
+    def lit(when: datetime) -> bool:
+        az = azimuth(observer, when)
+        facing = (
+            azimuth_min <= az <= azimuth_max
+            if azimuth_min <= azimuth_max
+            else az >= azimuth_min or az <= azimuth_max
+        )
+        return facing and _elevation(observer, when) >= min_elevation
+
+    zone = dt_util.get_default_time_zone()
+    # Parcours en UTC : les journées de changement d'heure n'ont pas 24 heures.
+    when = dt_util.as_utc(datetime.combine(day, time.min, tzinfo=zone))
+    end = dt_util.as_utc(datetime.combine(day + timedelta(days=1), time.min, tzinfo=zone))
+    result: list[tuple[datetime, datetime]] = []
+    state = lit(when)
+    start = when if state else None
+    while when < end:
+        following = min(when + timedelta(minutes=5), end)
+        if lit(following) != state:
+            low, high = when, following
+            while high - low > timedelta(seconds=10):
+                middle = low + (high - low) / 2
+                if lit(middle) == state:
+                    low = middle
+                else:
+                    high = middle
+            if state:
+                result.append((dt_util.as_local(start), dt_util.as_local(high)))
+            else:
+                start = high
+            state = not state
+        when = following
+    if state:
+        result.append((dt_util.as_local(start), dt_util.as_local(end)))
+    return result
 
 
 def crossings(
@@ -142,7 +185,7 @@ def daily_elevations(
     return found
 
 
-def _round(when: datetime, direction: int = 0) -> datetime:
+def round_time(when: datetime, direction: int = 0) -> datetime:
     """Arrondit à ROUNDING minutes : au plus proche, vers le bas (-1) ou le haut (1)."""
     step = ROUNDING * 60
     seconds = when.hour * 3600 + when.minute * 60 + when.second
@@ -184,7 +227,7 @@ class DaylightModel:
             return False
         finally:
             self._pending.discard(name)
-        found = daily_elevations(_observer(self._hass), crossings(rows, key, now), now.date())
+        found = daily_elevations(get_observer(self._hass), crossings(rows, key, now), now.date())
         return await self._async_merge(name, found, now)
 
     def _history_start(self, name: str, now: datetime) -> datetime:
@@ -230,7 +273,7 @@ class DaylightModel:
 
     def estimate(self, key: LightKey, kind: str, day: date) -> Estimate | None:
         """Heure probable du passage ce jour-là, ou None s'il ne peut pas être estimé."""
-        observer = _observer(self._hass)
+        observer = get_observer(self._hass)
         values = sorted(self._samples.get(str(key), {}).get(kind, {}).values())
         if len(values) >= MIN_SAMPLES and (
             when := time_of_elevation(observer, day, median(values), kind)
@@ -239,7 +282,7 @@ class DaylightModel:
             # Une hauteur que le soleil n'atteint plus ce jour-là ne borne rien.
             known = [b for b in bounds if b] or [when]
             return Estimate(
-                _round(when), _round(min(known), -1), _round(max(known), 1), len(values)
+                round_time(when), round_time(min(known), -1), round_time(max(known), 1), len(values)
             )
         from astral.sun import sunrise, sunset
 
@@ -248,7 +291,7 @@ class DaylightModel:
         except ValueError:
             return None  # Nuit ou jour polaire.
         return Estimate(
-            _round(dt_util.as_local(event) + timedelta(minutes=key.delay)), None, None, 0
+            round_time(dt_util.as_local(event) + timedelta(minutes=key.delay)), None, None, 0
         )
 
 

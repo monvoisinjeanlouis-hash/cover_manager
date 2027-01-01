@@ -319,37 +319,47 @@ const TONES = {
   },
 };
 
-// Prochain changement en clair : heure exacte, estimée d'après les jours
-// précédents, ou seuil de lumière attendu quand l'heure estimée est dépassée.
-// `at` formate une heure ; `luminosite` vient des détails du capteur de règle.
+// Prochain mouvement en clair : heure exacte, estimée d'après les jours précédents
+// ou la course du soleil, ou seuil de lumière attendu quand l'heure estimée est
+// dépassée. `at` formate une heure ; `luminosite` vient des détails du capteur de règle.
+const MOVES = {
+  chaleur: { label: (e) => `Fermeture à ${e.cible} %`, hint: "journée chaude, soleil sur la façade" },
+  fin_chaleur: { label: () => "Réouverture", hint: "le soleil quitte la façade" },
+  soleil_froid: { label: () => "Ouverture", hint: "soleil sur la façade, si le ciel est dégagé" },
+  fin_soleil: { label: () => "Fermeture", hint: "le soleil quitte la façade, plus tôt s'il se voile" },
+  plage_garantie: { label: () => "Ouverture", hint: "plage garantie" },
+  fin_plage_garantie: { label: () => "Fermeture", hint: "fin de la plage garantie" },
+};
+
 function describeChange(e, luminosite, at) {
   const up = e.type === "ouverture";
   const date = new Date(e.heure);
   const clock = (iso) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-  const limit = luminosite?.[up ? "seuil_ouverture" : "seuil_fermeture"];
+  const around = at(date).replace(/\d+:\d+$/, "vers $&");
+  const move = MOVES[e.motif];
+  const hints = [];
+  let when = at(date);
   if (e.statut === "retard") {
-    const when = `${up ? "dès" : "sous"} ${limit} lx`;
-    return {
-      short: `${up ? ">" : "<"} ${limit} lx`, when,
-      hint: e.inhabituel ? `plus ${up ? "sombre" : "clair"} que d'habitude à cette heure` : "attendue d'un moment à l'autre",
-    };
+    when = `${up ? "dès" : "sous"} ${luminosite?.[up ? "seuil_ouverture" : "seuil_fermeture"]} lx`;
+    hints.push(e.inhabituel ? `plus ${up ? "sombre" : "clair"} que d'habitude à cette heure` : "attendue d'un moment à l'autre");
+  } else if (e.statut === "estime") {
+    when = around;
+    hints.push(e.jours_observes
+      ? `entre ${clock(e.au_plus_tot)} et ${clock(e.au_plus_tard)}, d'après ${e.jours_observes} jours`
+      : `approximatif, d'après le ${up ? "lever" : "coucher"} du soleil`);
+  } else if (e.statut === "borne") {
+    when = `${at(date)} ${up ? "au plus tôt" : "au plus tard"}`;
+    hints.push("selon la luminosité");
+  } else if (e.statut === "calcule") {
+    when = around;
+  } else if (e.statut === "confirme") {
+    hints.push(move ? "changement d'ensoleillement confirmé" : "seuil de lumière franchi");
   }
-  if (e.statut === "estime") {
-    return {
-      short: `~${at(date)}`, when: at(date).replace(/\d+:\d+$/, "vers $&"),
-      hint: e.jours_observes
-        ? `entre ${clock(e.au_plus_tot)} et ${clock(e.au_plus_tard)}, d'après ${e.jours_observes} jours`
-        : `approximatif, d'après le ${up ? "lever" : "coucher"} du soleil`,
-    };
-  }
-  if (e.statut === "borne") {
-    return { short: at(date), when: `${at(date)} ${up ? "au plus tôt" : "au plus tard"}`, hint: "selon la luminosité" };
-  }
-  return { short: at(date), when: at(date), hint: e.statut === "confirme" ? "seuil de lumière franchi" : "" };
+  if (move && e.statut !== "confirme") hints.push(move.hint);
+  if (e.sauf_soleil) hints.push("sauf si le soleil est sur la façade");
+  if (e.si_froid) hints.push("s'il fait encore froid");
+  return { label: move ? move.label(e) : up ? "Ouverture" : "Fermeture", when, hint: hints.join(", ") };
 }
-
-// Ordre d'arrivée : un changement attendu d'un moment à l'autre passe en premier.
-const changeOrder = (e) => (e.statut === "retard" ? 0 : new Date(e.heure).getTime());
 
 class CoverManagerPanel extends HTMLElement {
   constructor() {
@@ -855,22 +865,6 @@ class CoverManagerPanel extends HTMLElement {
         icon: "mdi:brightness-6", entity: luxId, tone: lux == null ? "red" : "grey",
         text: lux == null ? "—" : `${lux.toLocaleString("fr-FR", { notation: "compact", maximumFractionDigits: 1 })} lx`,
         title: lux == null ? `${this._name(luxId)} : mesure indisponible` : `Luminosité : ${Math.round(lux)} lx`,
-      }));
-    }
-
-    // --- Prochain changement, tous groupes confondus
-    const changes = entries.filter((e) => states[e.sensor_entity]?.state !== "paused")
-      .flatMap((e) => (states[e.sensor_entity]?.attributes.prochains_changements || []).map((c) => ({ ...c, entry: e })))
-      .sort((a, b) => changeOrder(a) - changeOrder(b));
-    if (changes.length) {
-      const [next] = changes;
-      const text = (c) => describeChange(c, details(c.entry).luminosite, (d) => this._dayTime(d));
-      const same = changes.filter((c) => c.type === next.type && text(c).when === text(next).when).map((c) => c.entry.title);
-      const { short, when, hint } = text(next);
-      const up = next.type === "ouverture";
-      groups.push(this._badge({
-        icon: up ? "mdi:arrow-up-bold" : "mdi:arrow-down-bold", text: short, tone: up ? "amber" : "indigo",
-        title: `Prochaine ${next.type} ${when}${hint ? ` (${hint})` : ""} : ${same.join(", ")}`,
       }));
     }
 
@@ -1484,9 +1478,9 @@ class CoverManagerPanel extends HTMLElement {
     const { prochains_changements: changes, details } = sensor.attributes;
     return (changes || []).map((e) => {
       const up = e.type === "ouverture";
-      const { when, hint } = describeChange(e, details?.luminosite, (d) => this._dayTime(d));
+      const { label, when, hint } = describeChange(e, details?.luminosite, (d) => this._dayTime(d));
       return `<div class="next"><ha-icon icon="mdi:arrow-${up ? "up" : "down"}-bold" style="color:${this._tone(up ? "amber" : "indigo")[0]}"></ha-icon>
-        <span><strong>${up ? "Ouverture" : "Fermeture"} ${esc(when)}</strong>${hint ? ` · ${esc(hint)}` : ""}</span></div>`;
+        <span><strong>${esc(label)} ${esc(when)}</strong>${hint ? ` · ${esc(hint)}` : ""}</span></div>`;
     }).join("");
   }
 
