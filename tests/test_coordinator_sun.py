@@ -50,9 +50,12 @@ class SunFixture(unittest.TestCase):
             _sensor_problems={},
             _forecast_max=None,
         )
+        # Sans apprentissage : les heures restent les bornes de la plage horaire.
+        self.coordinator._light_estimate = lambda kind, day: None
+        self.coordinator._schedule_light_learning = lambda now: None
         for name in (
             "_float", "_sustained", "_evaluate", "_sun_time", "_result", "_cover_details",
-            "_window", "_upcoming", "_sun_on_facade", "_evaluate_cold", "_cold_open", "_current_temperature", "_update_cold", "_after_cold_close",
+            "_window", "_upcoming", "_light_change", "_sun_on_facade", "_evaluate_cold", "_cold_open", "_current_temperature", "_update_cold", "_after_cold_close",
         ):
             method = getattr(CoverManagerCoordinator, name)
             setattr(self.coordinator, name, method.__get__(self.coordinator))

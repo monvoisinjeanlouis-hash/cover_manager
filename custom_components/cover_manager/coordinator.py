@@ -19,12 +19,14 @@ from homeassistant.util import dt as dt_util
 from .const import *  # noqa: F403
 from .const import (
     DATA_CENTRAL,
+    DATA_DAYLIGHT,
     DEFAULTS,
     ADVANCED_KEYS,
     DOMAIN,
     FORECAST_RETRY,
     INHERITABLE_SECTIONS,
 )
+from .daylight import EVENING, MORNING, Estimate, LightKey
 
 # Un ordre envoyé récemment explique qu'un volet ne soit pas encore à la cible.
 ORDER_GRACE = timedelta(minutes=2)
@@ -340,14 +342,13 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         }
 
     def _upcoming(self, now: datetime, only: str | None = None) -> list[dict]:
-        """Prochaine ouverture et prochaine fermeture prévues par la plage horaire.
+        """Prochaine ouverture et prochaine fermeture, avec leur degré de certitude.
 
-        Avec un capteur de luminosité, l'heure d'ouverture est la plus précoce
-        possible et l'heure de fermeture la plus tardive : la lumière peut
-        retarder l'ouverture ou avancer la fermeture. Aujourd'hui, l'ouverture
-        au plus tôt tient compte de la confirmation du jour : déjà acquise, en
-        cours, ou à commencer maintenant ; demain, c'est l'heure d'ouverture.
-        Une nuit tombée après le jour d'aujourd'hui ne rouvre que demain.
+        Sans capteur de luminosité, la plage horaire donne l'heure exacte. Avec
+        un capteur, elle ne donne que des bornes : ouverture au plus tôt,
+        fermeture au plus tard. L'heure annoncée est alors estimée d'après les
+        jours précédents (voir `_light_change`). Une nuit tombée après le jour
+        d'aujourd'hui ne rouvre que demain.
 
         `only` restreint le résultat à l'action possible depuis l'état actuel :
         "ouverture" quand les volets sont fermés, "fermeture" sinon.
@@ -361,6 +362,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             w = self._window(day, cold=bool(self._cold) and offset == 0)
             opening = datetime.combine(day.date(), w["open"], tzinfo=now.tzinfo)
             closing = datetime.combine(day.date(), w["close"], tzinfo=now.tzinfo)
+            window_open = opening
             if opening >= closing:
                 continue  # Plage vide ce jour-là : les volets restent fermés.
             if offset == 0 and not self._day and self._opened_on == now.date():
@@ -373,6 +375,20 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     opening = max(opening, start + delay)
                     if opening >= closing:
                         continue  # Le jour ne peut plus être confirmé aujourd'hui.
+            light: dict[str, dict] = {}
+            if lux:
+                bright = offset == 0 and "bright" in self._since
+                dark = offset == 0 and "dark" in self._since
+                if opening is not None:
+                    change = self._light_change("ouverture", window_open, opening, now, bright)
+                    if change["when"] >= closing:
+                        opening = None  # La lumière viendrait après la fin de la plage.
+                    else:
+                        opening, light["ouverture"] = change.pop("when"), change
+                if dark:
+                    closing = min(closing, self._since["dark"] + delay)
+                change = self._light_change("fermeture", closing, closing, now, dark)
+                closing, light["fermeture"] = change.pop("when"), change
             for kind, when, sun in (
                 ("ouverture", opening, w["sun_open"]),
                 ("fermeture", closing, w["sun_close"]),
@@ -386,8 +402,72 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         "cible": 100 if kind == "ouverture" else 0,
                         "soleil": sun,
                         "selon_luminosite": lux,
+                        "statut": "horaire",
+                        **light.get(kind, {}),
                     }
         return sorted(found.values(), key=lambda e: e["heure"])
+
+    def _light_change(
+        self, kind: str, limit: datetime, bound: datetime, now: datetime, confirming: bool
+    ) -> dict:
+        """Heure annoncée pour un passage décidé par la lumière, et sa certitude.
+
+        `limit` est l'ouverture ou la fermeture de la plage horaire ; `bound`,
+        l'heure au plus tôt (ouverture) ou au plus tard (fermeture) compte tenu
+        du délai de confirmation.
+        Statuts : `confirme` (seuil franchi, délai en cours), `horaire` (la plage
+        décidera presque sûrement), `estime`, `retard` (heure estimée dépassée
+        sans que le seuil soit franchi : `when` n'est plus qu'une borne) et
+        `borne` (aucune estimation possible).
+        """
+        if confirming:
+            return {"when": bound, "statut": "confirme"}
+        opening = kind == "ouverture"
+        estimate = self._light_estimate(MORNING if opening else EVENING, limit)
+        if estimate is None:
+            return {"when": bound, "statut": "borne"}
+        info = {"jours_observes": estimate.days}
+        early, late = estimate.early or estimate.when, estimate.late or estimate.when
+        if limit > now and (late <= limit if opening else early >= limit):
+            return {"when": limit, "statut": "horaire", **info}
+
+        def clamp(when: datetime) -> datetime:
+            return max(when, limit) if opening else min(when, limit)
+
+        if clamp(estimate.when) <= now:
+            return {"when": bound, "statut": "retard", "inhabituel": late <= now, **info}
+        if estimate.days:
+            info["au_plus_tot"] = clamp(early).isoformat()
+            info["au_plus_tard"] = clamp(late).isoformat()
+        return {"when": clamp(estimate.when), "statut": "estime", **info}
+
+    def _light_key(self) -> LightKey | None:
+        o = self.opts
+        if not o.get(CONF_LUX_SENSOR):
+            return None
+        return LightKey(
+            o[CONF_LUX_SENSOR], o[CONF_LUX_OPEN], o[CONF_LUX_CLOSE], o[CONF_LUX_DELAY]
+        )
+
+    def _light_estimate(self, kind: str, day: datetime) -> Estimate | None:
+        """Passage probable au jour ou à la nuit, d'après les jours précédents."""
+        model, key = self.hass.data.get(DATA_DAYLIGHT), self._light_key()
+        return model.estimate(key, kind, day.date()) if model and key else None
+
+    @callback
+    def _schedule_light_learning(self, now: datetime) -> None:
+        """Relit l'historique du capteur en tâche de fond, sans retarder l'évaluation."""
+        model, key = self.hass.data.get(DATA_DAYLIGHT), self._light_key()
+        if model is None or key is None or not model.needs_refresh(key, now):
+            return
+
+        async def learn() -> None:
+            if await model.async_refresh(key, now):
+                await self.async_request_refresh()
+
+        self.entry.async_create_background_task(
+            self.hass, learn(), f"{DOMAIN}_daylight_{self.entry.entry_id}"
+        )
 
     def _evaluate(self) -> tuple[int | None, str, str]:
         """Évalue l'ensemble de l'algorithme et retourne (position, règle, motif).
@@ -792,6 +872,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             self._diag = {}
         else:
             await self._async_refresh_forecast(now)
+            self._schedule_light_learning(now)
             # 1. Calcul de la position idéale selon les règles de l'intégration.
             target, rule, reason = self._evaluate()
             # 2. Vérification des protections physiques avant chaque fermeture.

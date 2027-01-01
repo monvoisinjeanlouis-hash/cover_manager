@@ -43,6 +43,21 @@ Le passage au jour ou à la nuit n'a lieu qu'après **confirmation** : la lumino
 - **Avant l'heure d'ouverture** : les volets restent fermés, mais la confirmation est suivie. Si la luminosité dépasse le seuil d'ouverture pendant tout le délai avant l'heure d'ouverture, les volets s'ouvrent **dès le début de la plage**. Si la lumière arrive moins d'un délai avant, l'ouverture a lieu à la fin du délai.
 - **Capteur indisponible** (absent, inconnu, valeur non numérique ou non finie) : l'état jour / nuit déjà établi est conservé dans la plage horaire et les délais en cours sont annulés.
 
+### Heures estimées
+
+La lumière décide, mais le panneau et la carte annoncent une heure probable pour la prochaine ouverture ou fermeture. Un même seuil est franchi chaque jour à peu près à la même **hauteur du soleil**, propre à votre capteur et à son exposition : l'intégration relève cette hauteur dans l'historique des 14 derniers jours et la convertit en heure, ce qui suit les saisons.
+
+| Affichage | Signification |
+| --- | --- |
+| **vers 17:20**, entre 17:05 et 17:35 | Heure habituelle, et fourchette observée les jours précédents. |
+| **vers 17:20**, approximatif | Moins de 3 jours observés : d'après le lever ou le coucher du soleil. |
+| **17:20** | Heure sûre : le seuil est franchi et le délai court, ou la plage horaire décidera avant la lumière. |
+| **dès 30 lx**, **sous 20 lx** | L'heure habituelle est dépassée : le passage aura lieu dès que le seuil sera franchi. |
+
+- Ces heures sont **informatives** : elles ne changent aucune décision. Un ciel très couvert ou un orage décale l'heure réelle.
+- L'apprentissage utilise l'historique de Home Assistant (intégration `recorder`), puis est conservé même si cet historique est purgé. Le capteur ne doit pas être exclu de l'historique.
+- Changer de capteur, de seuil ou de délai relance l'apprentissage depuis l'historique disponible.
+
 ### Au démarrage de Home Assistant
 
 Au démarrage ou au rechargement de l'intégration, le jour et la nuit ne sont pas encore connus. Dans la plage horaire, **aucun ordre n'est envoyé** avant confirmation lumineuse (règle **En attente**, `waiting`) : les volets gardent leur position, notamment pendant le démarrage de Zigbee2MQTT.

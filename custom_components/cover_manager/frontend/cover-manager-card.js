@@ -71,6 +71,38 @@ function relative(date, now) {
   return `dans ${h} h${m ? ` ${pad(m)}` : ""}`;
 }
 
+// Prochain changement en clair : heure exacte, estimée d'après les jours
+// précédents, ou seuil de lumière attendu quand l'heure estimée est dépassée.
+// `at` formate une heure ; `luminosite` vient des détails du capteur de règle.
+function describeChange(e, luminosite, at) {
+  const up = e.type === "ouverture";
+  const date = new Date(e.heure);
+  const clock = (iso) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const limit = luminosite?.[up ? "seuil_ouverture" : "seuil_fermeture"];
+  if (e.statut === "retard") {
+    const when = `${up ? "dès" : "sous"} ${limit} lx`;
+    return {
+      short: `${up ? ">" : "<"} ${limit} lx`, when,
+      hint: e.inhabituel ? `plus ${up ? "sombre" : "clair"} que d'habitude à cette heure` : "attendue d'un moment à l'autre",
+    };
+  }
+  if (e.statut === "estime") {
+    return {
+      short: `~${at(date)}`, when: at(date).replace(/\d+:\d+$/, "vers $&"),
+      hint: e.jours_observes
+        ? `entre ${clock(e.au_plus_tot)} et ${clock(e.au_plus_tard)}, d'après ${e.jours_observes} jours`
+        : `approximatif, d'après le ${up ? "lever" : "coucher"} du soleil`,
+    };
+  }
+  if (e.statut === "borne") {
+    return { short: at(date), when: `${at(date)} ${up ? "au plus tôt" : "au plus tard"}`, hint: "selon la luminosité" };
+  }
+  return { short: at(date), when: at(date), hint: e.statut === "confirme" ? "seuil de lumière franchi" : "" };
+}
+
+// Ordre d'arrivée : un changement attendu d'un moment à l'autre passe en premier.
+const changeOrder = (e) => (e.statut === "retard" ? 0 : new Date(e.heure).getTime());
+
 /** « 17:05 », « demain 08:30 » ou « sam. 10:00 ». */
 function dayTime(date, now) {
   const days = Math.round(
@@ -232,10 +264,10 @@ class CoverManagerCard extends HTMLElement {
     // Prochain changement, tous groupes confondus.
     const next = groups
       .filter((g) => g.state?.state !== "paused")
-      .flatMap((g) => (g.state?.attributes.prochains_changements || []).map((e) => ({ ...e, group: g.name })))
+      .flatMap((g) => (g.state?.attributes.prochains_changements || []).map((e) => ({ ...e, group: g.name, lux: g.state.attributes.details?.luminosite })))
       .map((e) => ({ ...e, date: new Date(e.heure) }))
       .filter((e) => e.date > now)
-      .sort((a, b) => a.date - b.date)[0];
+      .sort((a, b) => changeOrder(a) - changeOrder(b))[0];
 
     // La scène montre l'ouverture moyenne des volets pilotés.
     const targets = groups.map((g) => g.state?.attributes.position_cible).filter((t) => t != null);
@@ -251,7 +283,7 @@ class CoverManagerCard extends HTMLElement {
           ${title ? `<div class="name">${esc(title)}</div>` : ""}
           <div class="sub">${esc(parts.join(" · "))}</div>
           ${next ? `<div class="next"><ha-icon icon="${next.type === "ouverture" ? "mdi:arrow-up" : "mdi:arrow-down"}"></ha-icon>
-            ${esc(next.group)} · ${next.type} ${esc(dayTime(next.date, now))}</div>` : ""}
+            ${esc(next.group)} · ${next.type} ${esc(describeChange(next, next.lux, (d) => dayTime(d, now)).when)}</div>` : ""}
         </div>
       </div>
       ${art ? this._scene(avg, night, hot) : ""}
@@ -396,11 +428,11 @@ class CoverManagerCard extends HTMLElement {
         const up = e.type === "ouverture";
         const icon = e.soleil ? (up ? "mdi:weather-sunset-up" : "mdi:weather-sunset-down")
           : (up ? "mdi:arrow-up-bold" : "mdi:arrow-down-bold");
-        const bound = e.selon_luminosite ? (up ? " au plus tôt" : " au plus tard") : "";
+        const { when, hint } = describeChange(e, d.luminosite, (t) => dayTime(t, now));
         chips.push(chip(
-          icon, `${up ? "Ouverture" : "Fermeture"} ${dayTime(date, now)}${bound}`,
+          icon, `${up ? "Ouverture" : "Fermeture"} ${when}`,
           up ? RULES.day.color : RULES.night.color,
-          `${relative(date, now)}${e.selon_luminosite ? (up ? " — un matin sombre peut retarder l'ouverture" : " — un soir couvert peut avancer la fermeture") : ""}`,
+          [e.statut === "retard" ? "" : relative(date, now), hint].filter(Boolean).join(" — "),
         ));
       }
     }

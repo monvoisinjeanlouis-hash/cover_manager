@@ -54,9 +54,12 @@ class DetailsTests(unittest.IsolatedAsyncioTestCase):
             _forecast_fetched=None,
             _windows_open=Mock(return_value=[]),
         )
+        # Sans apprentissage : les heures restent les bornes de la plage horaire.
+        self.coordinator._light_estimate = lambda kind, day: None
+        self.coordinator._schedule_light_learning = lambda now: None
         for name in (
             "_float", "_sustained", "_evaluate", "_apply", "_async_refresh_forecast",
-            "_forecast_problem", "_result", "_cover_details", "_sun_time", "_window", "_upcoming", "_sun_on_facade", "_evaluate_cold", "_cold_open", "_current_temperature", "_update_cold", "_after_cold_close",
+            "_forecast_problem", "_result", "_cover_details", "_sun_time", "_window", "_upcoming", "_light_change", "_sun_on_facade", "_evaluate_cold", "_cold_open", "_current_temperature", "_update_cold", "_after_cold_close",
         ):
             method = getattr(CoverManagerCoordinator, name)
             setattr(self.coordinator, name, method.__get__(self.coordinator))

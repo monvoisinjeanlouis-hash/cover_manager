@@ -103,6 +103,8 @@ ADVANCED_KEYS = frozenset({
 CENTRAL_KEYS = INHERITABLE_KEYS | ADVANCED_KEYS
 # Configuration commune chargée en mémoire, lue par chaque coordinateur.
 DATA_CENTRAL = "cover_manager_central"
+# Passages jour / nuit appris, partagés par les groupes (voir daylight.py).
+DATA_DAYLIGHT = "cover_manager_daylight"
 
 DEFAULTS = {
     CONF_OPEN_TIME: "08:00:00",

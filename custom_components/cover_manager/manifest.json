@@ -15,6 +15,7 @@
     "websocket_api"
   ],
   "after_dependencies": [
+    "recorder",
     "sun",
     "weather"
   ],

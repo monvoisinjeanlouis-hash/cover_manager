@@ -17,7 +17,7 @@ L'en-tête résume le nombre de groupes et de volets, et indique si tous les aut
 | **Température** | Température extérieure (sonde, sinon météo) et état du ciel ; bleu en journée froide. |
 | **Maximum prévu** | Maximum du jour ; rouge en journée chaude. |
 | **Luminosité** | Mesure du capteur, s'il y en a un. |
-| **Règles actives** | Nombre de groupes pour chaque règle en cours. |
+| **Prochain changement** | Prochaine ouverture (↑) ou fermeture (↓), tous groupes confondus ; `~` signale une heure [estimée](horaires-jour-nuit.md#heures-estimées). |
 | **Volets à surveiller** | Nombre de volets à la fermeture bloquée, indisponibles ou déplacés à la main, seulement s'il y en a. |
 
 Un badge rouge affichant « — » signale une mesure indisponible. Si les groupes utilisent des entités différentes, l'en-tête montre celle du premier groupe qui en a une.
@@ -27,6 +27,7 @@ Un badge rouge affichant « — » signale une mesure indisponible. Si les group
 L'onglet d'un groupe commence par son état en direct :
 
 - la **règle active** et la **position cible**, avec la raison de la décision et depuis quand elle s'applique ;
+- la **prochaine ouverture ou fermeture**, [estimée](horaires-jour-nuit.md#heures-estimées) d'après les jours précédents avec un capteur de luminosité ;
 - l'interrupteur **Automatisme**, pour mettre le groupe en pause ou le réactiver ;
 - le bouton **Réappliquer**, qui oublie les cibles mémorisées et renvoie la cible courante à tous les volets, y compris ceux déplacés à la main ;
 - un bandeau rouge si une porte ou une fenêtre ouverte [bloque une fermeture](ouvertures.md).

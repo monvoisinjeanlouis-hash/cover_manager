@@ -17,6 +17,7 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import CoverManagerConfigEntry, CoverManagerCoordinator
+from .daylight import async_setup_daylight
 from .panel import async_ensure_panel, async_setup_panel, async_unregister_panel
 
 PLATFORMS: list[Platform] = [Platform.SWITCH, Platform.SENSOR]
@@ -28,6 +29,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     # Fichiers statiques et API WebSocket du panneau : une seule fois par démarrage.
     await async_setup_panel(hass)
+    await async_setup_daylight(hass)
     return True
 
 

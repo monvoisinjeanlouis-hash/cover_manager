@@ -120,8 +120,8 @@ const hotRules = {
     chaleur: { max_prevu: 31, seuil: 28, journee_chaude: true, active: true, evaluee: true, azimut: 196, elevation: 52, azimut_min: 100, azimut_max: 260, elevation_min: 15, facade_ensoleillee: true },
     prevision: prevision(31), froid: { ...froidOff, temperature: 27 },
     prochains: [
-      { type: "fermeture", heure: "2026-07-15T21:30:00+02:00", cible: 0, soleil: false, selon_luminosite: true },
-      { type: "ouverture", heure: "2026-07-16T07:30:00+02:00", cible: 100, soleil: false, selon_luminosite: true },
+      { type: "fermeture", heure: "2026-07-15T21:30:00+02:00", cible: 0, soleil: false, selon_luminosite: true, statut: "horaire", jours_observes: 14 },
+      { type: "ouverture", heure: "2026-07-16T07:30:00+02:00", cible: 100, soleil: false, selon_luminosite: true, statut: "horaire", jours_observes: 14 },
     ],
   }, {
     since: "2026-07-15T13:05:00+02:00",
@@ -131,13 +131,13 @@ const hotRules = {
     plage_horaire: plage(), jour: true, luminosite: lux(32450),
     chaleur: { max_prevu: 31, seuil: 28, journee_chaude: true, active: true, evaluee: true, azimut: 196, elevation: 52, azimut_min: 10, azimut_max: 170, elevation_min: 15, facade_ensoleillee: false },
     prevision: prevision(31), froid: froidOff,
-    prochains: [{ type: "fermeture", heure: "2026-07-15T21:30:00+02:00", cible: 0, soleil: false, selon_luminosite: true }],
+    prochains: [{ type: "fermeture", heure: "2026-07-15T21:30:00+02:00", cible: 0, soleil: false, selon_luminosite: true, statut: "horaire", jours_observes: 14 }],
   }, { since: "2026-07-15T12:10:00+02:00" }),
   bureau: rule("day", 100, "plage horaire de jour", {
     plage_horaire: plage(), jour: true, luminosite: lux(32450),
     chaleur: { max_prevu: 31, seuil: 28, journee_chaude: true, active: true, evaluee: true, facade_ensoleillee: false },
     prevision: prevision(31), froid: froidOff,
-    prochains: [{ type: "fermeture", heure: "2026-07-15T21:30:00+02:00", cible: 0, soleil: false, selon_luminosite: true }],
+    prochains: [{ type: "fermeture", heure: "2026-07-15T21:30:00+02:00", cible: 0, soleil: false, selon_luminosite: true, statut: "horaire", jours_observes: 14 }],
   }, { since: "2026-07-15T07:40:00+02:00" }),
 };
 const hotCovers = { "cover.baie_sejour": 30, "cover.fenetre_salon": 30, "cover.porte_fenetre_cuisine": 100 };
@@ -148,8 +148,8 @@ const coldDetails = (o = {}) => ({
   chaleur: { max_prevu: 4, seuil: 28, journee_chaude: false, active: true, evaluee: true },
   prevision: prevision(4),
   prochains: [
-    { type: "fermeture", heure: "2026-12-21T17:00:00+01:00", cible: 0, soleil: true, selon_luminosite: true },
-    { type: "ouverture", heure: "2026-12-22T07:30:00+01:00", cible: 100, soleil: false, selon_luminosite: true },
+    { type: "fermeture", heure: "2026-12-21T17:00:00+01:00", cible: 0, soleil: true, selon_luminosite: true, statut: "estime", jours_observes: 14, au_plus_tot: "2026-12-21T16:45:00+01:00", au_plus_tard: "2026-12-21T17:15:00+01:00" },
+    { type: "ouverture", heure: "2026-12-22T07:30:00+01:00", cible: 100, soleil: false, selon_luminosite: true, statut: "horaire", jours_observes: 14 },
   ],
   ...o,
 });
@@ -230,7 +230,7 @@ export const SCENARIOS = {
         sejour: rule("night", 0, "hors plage horaire (07:30–21:30)", {
           plage_horaire: plage({ dans_la_plage: false }), jour: false, luminosite: lux(3),
           chaleur: { max_prevu: 31, seuil: 28, journee_chaude: false, active: true, evaluee: false }, prevision: prevision(31), froid: froidOff,
-          prochains: [{ type: "ouverture", heure: "2026-07-16T07:30:00+02:00", cible: 100, soleil: false, selon_luminosite: true }],
+          prochains: [{ type: "ouverture", heure: "2026-07-16T07:30:00+02:00", cible: 100, soleil: false, selon_luminosite: true, statut: "horaire", jours_observes: 14 }],
         }, {
           since: "2026-07-15T21:30:00+02:00",
           attrs: { fermeture_bloquee_par: ["binary_sensor.porte_fenetre_cuisine"] },
@@ -253,8 +253,8 @@ export const SCENARIOS = {
           chaleur: { max_prevu: 9, seuil: 28, journee_chaude: false, active: true, evaluee: false }, prevision: prevision(9),
           froid: { ...froidOff, temperature: 7.2 },
           prochains: [
-            { type: "ouverture", heure: "2026-12-21T08:08:00+01:00", cible: 100, soleil: false, selon_luminosite: true },
-            { type: "fermeture", heure: "2026-12-21T21:30:00+01:00", cible: 0, soleil: false, selon_luminosite: true },
+            { type: "ouverture", heure: "2026-12-21T08:08:00+01:00", cible: 100, soleil: false, selon_luminosite: true, statut: "confirme" },
+            { type: "fermeture", heure: "2026-12-21T21:30:00+01:00", cible: 0, soleil: false, selon_luminosite: true, statut: "horaire", jours_observes: 14 },
           ],
         }, { since: "2026-12-20T17:20:00+01:00", volets: volets([["cover.baie_sejour", 0, "a_la_cible", 0], ["cover.fenetre_salon", 0, "a_la_cible", 0], ["cover.porte_fenetre_cuisine", 0, "a_la_cible", 0]]) }),
       },
@@ -352,7 +352,7 @@ export const SCENARIOS = {
       rules: Object.fromEntries(Object.keys(hotRules).map((k) => [k, rule("night", 0, "hors plage horaire (07:30–21:30)", {
         plage_horaire: plage({ dans_la_plage: false }), jour: false, luminosite: lux(3), prevision: prevision(31), froid: froidOff,
         chaleur: { max_prevu: 31, seuil: 28, journee_chaude: false, active: true, evaluee: false },
-        prochains: [{ type: "ouverture", heure: "2026-07-16T07:30:00+02:00", cible: 100, soleil: false, selon_luminosite: true }],
+        prochains: [{ type: "ouverture", heure: "2026-07-16T07:30:00+02:00", cible: 100, soleil: false, selon_luminosite: true, statut: "horaire", jours_observes: 14 }],
       }, { since: "2026-07-15T21:30:00+02:00" })])),
       covers: Object.fromEntries(Object.keys(COVERS).map((c) => [c, 0])),
     }),

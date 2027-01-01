@@ -26,7 +26,7 @@ type: custom:cover-manager-card
 - la règle active et la position cible, avec la raison de la décision ;
 - l'ouverture moyenne réelle des volets, avec un repère pour la cible lorsqu'elle diffère ;
 - la plage d'ouverture du jour sur 24 heures, avec l'heure actuelle ; une icône signale une heure ajustée au lever ou au coucher du soleil ;
-- le **prochain changement** possible depuis l'état actuel : la prochaine ouverture si les volets sont fermés pour la nuit, la prochaine fermeture sinon, aujourd'hui ou demain (horaires du week-end compris). Une nuit tombée en soirée annonce l'ouverture du lendemain. Avec un capteur de luminosité, ces heures sont des bornes (*au plus tôt*, *au plus tard*) : un matin sombre retarde l'ouverture, un soir couvert avance la fermeture ;
+- le **prochain changement** possible depuis l'état actuel : la prochaine ouverture si les volets sont fermés pour la nuit, la prochaine fermeture sinon, aujourd'hui ou demain (horaires du week-end compris). Une nuit tombée en soirée annonce l'ouverture du lendemain. Avec un capteur de luminosité, l'heure est [estimée d'après les jours précédents](horaires-jour-nuit.md#heures-estimées) (*vers 17:20*) ; survolez-la pour la fourchette ;
 - un passage jour / nuit en cours de confirmation, une journée chaude ou le mode froid (avec la température actuelle), et les ouvertures qui bloquent une fermeture ;
 - un bouton pour mettre l'automatisme en pause ou le réactiver.
 

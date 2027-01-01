@@ -319,6 +319,38 @@ const TONES = {
   },
 };
 
+// Prochain changement en clair : heure exacte, estimée d'après les jours
+// précédents, ou seuil de lumière attendu quand l'heure estimée est dépassée.
+// `at` formate une heure ; `luminosite` vient des détails du capteur de règle.
+function describeChange(e, luminosite, at) {
+  const up = e.type === "ouverture";
+  const date = new Date(e.heure);
+  const clock = (iso) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const limit = luminosite?.[up ? "seuil_ouverture" : "seuil_fermeture"];
+  if (e.statut === "retard") {
+    const when = `${up ? "dès" : "sous"} ${limit} lx`;
+    return {
+      short: `${up ? ">" : "<"} ${limit} lx`, when,
+      hint: e.inhabituel ? `plus ${up ? "sombre" : "clair"} que d'habitude à cette heure` : "attendue d'un moment à l'autre",
+    };
+  }
+  if (e.statut === "estime") {
+    return {
+      short: `~${at(date)}`, when: at(date).replace(/\d+:\d+$/, "vers $&"),
+      hint: e.jours_observes
+        ? `entre ${clock(e.au_plus_tot)} et ${clock(e.au_plus_tard)}, d'après ${e.jours_observes} jours`
+        : `approximatif, d'après le ${up ? "lever" : "coucher"} du soleil`,
+    };
+  }
+  if (e.statut === "borne") {
+    return { short: at(date), when: `${at(date)} ${up ? "au plus tôt" : "au plus tard"}`, hint: "selon la luminosité" };
+  }
+  return { short: at(date), when: at(date), hint: e.statut === "confirme" ? "seuil de lumière franchi" : "" };
+}
+
+// Ordre d'arrivée : un changement attendu d'un moment à l'autre passe en premier.
+const changeOrder = (e) => (e.statut === "retard" ? 0 : new Date(e.heure).getTime());
+
 class CoverManagerPanel extends HTMLElement {
   constructor() {
     super();
@@ -826,10 +858,20 @@ class CoverManagerPanel extends HTMLElement {
       }));
     }
 
-    // --- Nombre de groupes par règle active
-    for (const [id, rule] of Object.entries(RULES)) {
-      const names = entries.filter((e) => states[e.sensor_entity]?.state === id).map((e) => e.title);
-      if (names.length) groups.push(this._badge({ icon: rule.icon, text: names.length, tone: rule.tone, title: `${rule.label} : ${names.join(", ")}` }));
+    // --- Prochain changement, tous groupes confondus
+    const changes = entries.filter((e) => states[e.sensor_entity]?.state !== "paused")
+      .flatMap((e) => (states[e.sensor_entity]?.attributes.prochains_changements || []).map((c) => ({ ...c, entry: e })))
+      .sort((a, b) => changeOrder(a) - changeOrder(b));
+    if (changes.length) {
+      const [next] = changes;
+      const text = (c) => describeChange(c, details(c.entry).luminosite, (d) => this._dayTime(d));
+      const same = changes.filter((c) => c.type === next.type && text(c).when === text(next).when).map((c) => c.entry.title);
+      const { short, when, hint } = text(next);
+      const up = next.type === "ouverture";
+      groups.push(this._badge({
+        icon: up ? "mdi:arrow-up-bold" : "mdi:arrow-down-bold", text: short, tone: up ? "amber" : "indigo",
+        title: `Prochaine ${next.type} ${when}${hint ? ` (${hint})` : ""} : ${same.join(", ")}`,
+      }));
     }
 
     // --- Volets à surveiller ; un volet présent dans deux groupes n'est compté qu'une fois
@@ -1380,6 +1422,7 @@ class CoverManagerPanel extends HTMLElement {
         <div class="grow status-text">
           <div class="row wrap"><span class="ttl big">${esc(rule.label)}</span>${target != null ? this._pill(`cible ${target} %`, rule.tone) : ""}</div>
           <div class="sub">${esc(sensor?.attributes.raison || "")}${since ? ` · depuis ${esc(this._time(since))}` : ""}</div>
+          ${this._nextChanges(sensor)}
         </div>
         <div class="row">
           <label class="swl" title="Automatisme actif">
@@ -1427,6 +1470,24 @@ class CoverManagerPanel extends HTMLElement {
     if (Number.isNaN(d.getTime())) return iso;
     const time = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
     return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString("fr-FR")} ${time}`;
+  }
+
+  // « 17:20 », ou « demain 08:40 ».
+  _dayTime(date) {
+    const time = date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    return date.toDateString() === new Date().toDateString() ? time : `demain ${time}`;
+  }
+
+  // Prochaine ouverture ou fermeture du groupe, avec sa fourchette.
+  _nextChanges(sensor) {
+    if (!sensor || sensor.state === "paused") return "";
+    const { prochains_changements: changes, details } = sensor.attributes;
+    return (changes || []).map((e) => {
+      const up = e.type === "ouverture";
+      const { when, hint } = describeChange(e, details?.luminosite, (d) => this._dayTime(d));
+      return `<div class="next"><ha-icon icon="mdi:arrow-${up ? "up" : "down"}-bold" style="color:${this._tone(up ? "amber" : "indigo")[0]}"></ha-icon>
+        <span><strong>${up ? "Ouverture" : "Fermeture"} ${esc(when)}</strong>${hint ? ` · ${esc(hint)}` : ""}</span></div>`;
+    }).join("");
   }
 
   // Les trois facteurs de décision : plage horaire, jour/nuit, chaleur ou froid.
@@ -1771,6 +1832,9 @@ const STYLE = `
   .ttl.big { font-size: 20px; line-height: 24px; }
   .sub { font-size: 13px; line-height: 18px; color: var(--secondary-text-color); }
   .small { font-size: 12px; line-height: 16px; }
+  .next { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 13px; line-height: 18px; color: var(--secondary-text-color); }
+  .next strong { color: var(--primary-text-color); font-weight: 600; }
+  .next ha-icon { --mdc-icon-size: 16px; flex: none; }
   .grow { flex: 1; min-width: 0; }
   .row { display: flex; gap: 8px; align-items: center; }
   .row.wrap { flex-wrap: wrap; }
