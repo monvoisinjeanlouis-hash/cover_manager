@@ -105,10 +105,6 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # États internes conservés entre les évaluations successives.
         # Ils évitent de basculer jour/nuit ou chaleur au moindre bruit de capteur.
         self._day: bool | None = None
-        # Dernier jour où le mode jour a été atteint : une nuit tombée ensuite
-        # (soir sombre dans la plage) n'annonce plus d'ouverture avant demain.
-        # Conservé d'un démarrage à l'autre (voir `memory`).
-        self._opened_on: date | None = None
         self._heat = False
         # Journée froide (bêta), d'après la température actuelle (None : pas
         # encore évaluée), et ensoleillement confirmé de la façade.
@@ -133,31 +129,27 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
     # ----------------------------------------------------------- mémoire
     @property
     def memory(self) -> dict:
-        """Ce qu'un redémarrage ou un rechargement ne doit pas faire oublier."""
-        return {
-            "jour_atteint": self._opened_on.isoformat() if self._opened_on else None,
-            # Fermés pour le soir d'une journée froide : un redoux ne rouvre pas.
-            "soir_froid": bool(self._cold) and self._after_cold_close(dt_util.now()),
-        }
+        """Ce qu'un redémarrage ou un rechargement ne doit pas faire oublier.
+
+        Volets fermés pour le soir d'une journée froide : un redoux ne les
+        rouvre pas avant le lendemain.
+        """
+        now = dt_util.now()
+        held = bool(self._cold) and self._after_cold_close(now)
+        return {"soir_froid": now.date().isoformat() if held else None}
 
     def restore_memory(self, memory: dict) -> None:
         """Reprend `memory`, avant la première évaluation ; ne vaut que le jour même."""
-        today = dt_util.now().date()
-        if memory.get("jour_atteint") != today.isoformat():
-            return
-        self._opened_on = today
-        if memory.get("soir_froid"):
+        if memory.get("soir_froid") == dt_util.now().date().isoformat():
             self._cold = True
 
     def _night_fallen(self, now: datetime) -> bool:
-        """Vrai quand la nuit est tombée après le jour d'aujourd'hui.
+        """Vrai quand la nuit est celle du soir : prochaine ouverture demain.
 
-        Après un démarrage, le jour et la nuit sont encore inconnus : une
-        lumière en cours de confirmation indique qu'il fait toujours jour.
+        Passé midi, le mode nuit est celui du soir, sauf si une lumière en
+        cours de confirmation s'apprête à rouvrir les volets.
         """
-        if self._day or self._opened_on != now.date():
-            return False
-        return self._day is False or "bright" not in self._since
+        return not self._day and now.hour >= 12 and "bright" not in self._since
 
     # ------------------------------------------------------------ config
     @property
@@ -393,8 +385,8 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         Sans capteur de luminosité, la plage horaire donne l'heure exacte. Avec
         un capteur, elle ne donne que des bornes : ouverture au plus tôt,
         fermeture au plus tard. L'heure annoncée est alors estimée d'après les
-        jours précédents (voir `_light_change`). Une nuit tombée après le jour
-        d'aujourd'hui ne rouvre que demain.
+        jours précédents (voir `_light_change`). En mode nuit passé midi,
+        l'ouverture annoncée est celle de demain.
 
         `only` restreint le résultat à l'action possible depuis l'état actuel :
         "ouverture" quand les volets sont fermés, "fermeture" sinon.
@@ -412,7 +404,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             if opening >= closing:
                 continue  # Plage vide ce jour-là : les volets restent fermés.
             if offset == 0 and window_open <= now and self._night_fallen(now):
-                opening = None  # Nuit tombée après le jour : ouverture demain.
+                opening = None  # Nuit du soir : ouverture demain.
             elif offset == 0 and lux:
                 if self._day and opening <= now:
                     opening = None  # Déjà ouverts : seule la fermeture reste.
@@ -797,9 +789,6 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             else:
                 reason = "en attente de luminosité suffisante"
 
-        if self._day:
-            self._opened_on = now.date()
-
         # Un passage nuit remet immédiatement le mode chaleur à zéro : la
         # protection thermique ne peut s'appliquer qu'en période de jour.
         # Journée froide : la plage d'ouverture garantie l'emporte sur une
@@ -966,8 +955,8 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
     def _after_cold_close(self, now: datetime) -> bool:
         """Vrai après la fermeture du soir d'une journée froide.
 
-        Avec un capteur de luminosité : une fois la nuit tombée après le jour
-        d'aujourd'hui. Sans capteur : après le coucher du soleil.
+        Avec un capteur de luminosité : en mode nuit passé midi. Sans capteur :
+        après le coucher du soleil.
         """
         if self.opts.get(CONF_LUX_SENSOR):
             return self._night_fallen(now)

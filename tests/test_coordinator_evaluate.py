@@ -45,7 +45,6 @@ class DayNightTests(unittest.IsolatedAsyncioTestCase):
             _cold=False,
             _cold_sunny=None,
             _since={},
-            _opened_on=None,
             _sent={},
             _diag={},
             _rule_since=None,

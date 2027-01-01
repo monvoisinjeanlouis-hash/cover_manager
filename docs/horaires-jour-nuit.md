@@ -75,7 +75,7 @@ La course du soleil est connue, pas les nuages : en mode froid, ces heures suppo
 
 ### Au démarrage de Home Assistant
 
-Au démarrage ou au rechargement de l'intégration, le jour et la nuit ne sont pas encore connus. Dans la plage horaire, **aucun ordre n'est envoyé** avant confirmation lumineuse (règle **En attente**, `waiting`) : les volets gardent leur position, notamment pendant le démarrage de Zigbee2MQTT. Si le jour a déjà eu lieu, l'intégration s'en souvient : le soir, elle annonce toujours l'ouverture du lendemain.
+Au démarrage ou au rechargement de l'intégration, le jour et la nuit ne sont pas encore connus. Dans la plage horaire, **aucun ordre n'est envoyé** avant confirmation lumineuse (règle **En attente**, `waiting`) : les volets gardent leur position, notamment pendant le démarrage de Zigbee2MQTT. En mode nuit passé midi, la prochaine ouverture annoncée est toujours celle du lendemain.
 
 - Une luminosité au-dessus du seuil d'ouverture pendant tout le délai confirme le jour ; sous le seuil de fermeture, la nuit.
 - Entre les seuils, l'attente continue sans limite de temps.

@@ -62,7 +62,6 @@ class ColdDayTests(unittest.TestCase):
             _cold=None,
             _cold_sunny=None,
             _since={},
-            _opened_on=None,
             _diag={},
             _sensor_problems={},
             _forecast_max=3,

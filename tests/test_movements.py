@@ -65,7 +65,7 @@ class House(CoverManagerCoordinator):
             data={DATA_DAYLIGHT: SimpleNamespace(estimate=self.estimate)},
         )
         self.now = datetime(day.year, day.month, day.day, tzinfo=PARIS)
-        self._day = self._cold = self._cold_sunny = self._opened_on = None
+        self._day = self._cold = self._cold_sunny = None
         self._heat = False
         self._since, self._diag, self._sensor_problems, self._facade_cache = {}, {}, {}, {}
         self._forecast_max = forecast
@@ -226,7 +226,7 @@ class FacadeTests(MovementCase):
 
 
 class RestartTests(MovementCase):
-    """Un redémarrage ou un rechargement n'oublie pas la journée écoulée."""
+    """Annonces et mouvements après un redémarrage ou un rechargement."""
 
     def restart(self, house, hour, minute=0, temperature=None, **options):
         """Groupe rechargé à l'heure dite, après une journée complète."""
@@ -261,6 +261,13 @@ class RestartTests(MovementCase):
         self.assertFalse(house._night_fallen(house.now))
         self.assertEqual(self.run_day(house, (12, 30))[-1][2], RULE_DAY)
 
+    def test_dark_morning_still_announces_today(self):
+        """La nuit du matin n'est pas celle du soir."""
+        house = House(WINTER, SOUTH)
+        steps = self.run_day(house, (8, 30))
+        self.assertEqual(steps[-1][2], RULE_NIGHT)
+        self.assertEqual(self.opening(steps[-1][3])["heure"][:10], "2026-12-21")
+
     def test_opening_postponed_by_the_reload_stays_announced_today(self):
         for sensor in ("sensor.lux", None):
             with self.subTest(sensor=sensor):
@@ -283,9 +290,8 @@ class RestartTests(MovementCase):
         with patch(
             "custom_components.cover_manager.coordinator.dt_util.now", return_value=house.now
         ):
-            house.restore_memory({"jour_atteint": "2026-12-20", "soir_froid": True})
+            house.restore_memory({"soir_froid": "2026-12-20"})
             house.restore_memory({})
-        self.assertIsNone(house._opened_on)
         self.assertIsNone(house._cold)
 
 

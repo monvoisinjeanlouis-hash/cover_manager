@@ -158,7 +158,7 @@ class UpcomingEstimateTests(ParisCase):
             opts={**DEFAULTS, CONF_LUX_SENSOR: "sensor.lux", "lux_delay": 5,
                   "open_time": "08:00:00", "close_time": "22:00:00"},
             entry=SimpleNamespace(title="Salon"), hass=SimpleNamespace(data={}),
-            _day=False, _cold=False, _since={}, _opened_on=None,
+            _day=False, _cold=False, _since={},
         )
         for name in ("_window", "_upcoming", "_light_change", "_night_fallen", "_light_key", "_light_estimate"):
             setattr(self.coordinator, name,
@@ -230,7 +230,6 @@ class UpcomingEstimateTests(ParisCase):
         self.assertNotIn("au_plus_tot", event)
 
     def test_after_night_tomorrow_is_estimated(self):
-        self.coordinator._opened_on = date(2026, 12, 2)
         event = self.next(at(2, 19), "ouverture")
         self.assertEqual(event["heure"][:16], "2026-12-03T09:20")
 

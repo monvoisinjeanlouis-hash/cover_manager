@@ -43,7 +43,6 @@ class SunFixture(unittest.TestCase):
             _cold=False,
             _cold_sunny=None,
             _since={},
-            _opened_on=None,
             _sent={},
             _diag={},
             _rule_since=None,
@@ -242,9 +241,9 @@ class UpcomingTests(SunFixture):
     def test_night_in_window_can_still_open_today(self):
         # Mode nuit dans la plage : au plus tôt après un délai complet.
         self.coordinator.opts[CONF_LUX_SENSOR] = "sensor.lux"
-        self.at(12)
+        self.at(11)
         self.assertEqual(
-            self.upcoming()[0], ("ouverture", "2026-12-02T12:10:00", False)
+            self.upcoming()[0], ("ouverture", "2026-12-02T11:10:00", False)
         )
 
     def test_confirmation_in_progress_sets_the_opening(self):
@@ -259,13 +258,10 @@ class UpcomingTests(SunFixture):
         self.coordinator.opts[CONF_LUX_SENSOR] = "sensor.lux"
         self.coordinator.opts[CONF_LUX_DELAY] = 30
         self.at(20, 45)
-        self.assertEqual(
-            self.upcoming(),
-            [
-                ("ouverture", "2026-12-03T07:00:00", False),
-                ("fermeture", "2026-12-03T21:00:00", False),
-            ],
-        )
+        # Une lumière tout juste apparue n'aurait pas le temps d'être confirmée.
+        for since in ({}, {"bright": self.now}):
+            self.coordinator._since = since
+            self.assertIn(("ouverture", "2026-12-03T07:00:00", False), self.upcoming())
 
     def test_empty_window_has_no_change_that_day(self):
         self.coordinator.opts[CONF_SUN_MODE] = False
