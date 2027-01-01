@@ -21,6 +21,7 @@ from .const import (
     DATA_CENTRAL,
     DATA_DAYLIGHT,
     DATA_JOURNAL,
+    DATA_NOTIFIER,
     DEFAULTS,
     ADVANCED_KEYS,
     DOMAIN,
@@ -1066,6 +1067,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             self._noted.clear()
             data = self._result(target, rule, reason, blocked_by, now)
             data["journal"] = self._journal()
+            self._notify(data, now)
             return data
         _LOGGER.debug(
             "%s : décision règle=%s, cible=%s %%, raison=%s, ouvertures=%s",
@@ -1075,7 +1077,18 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         data = self._result(target, rule, reason, blocked_by, now)
         self._record(data, sent)
         data["journal"] = self._journal()
+        self._notify(data, now)
         return data
+
+    def _notify(self, data: CoordinatorData, now: datetime) -> None:
+        """Transmet le résultat aux notifications, qui ne doivent jamais gêner le pilotage."""
+        try:
+            self.hass.data[DATA_NOTIFIER].update(
+                self.entry.entry_id, self.entry.title,
+                self.opts.get(CONF_NOTIFY_ENABLED, True), data, now,
+            )
+        except Exception:  # noqa: BLE001
+            _LOGGER.exception("%s : notifications non évaluées", self.entry.title)
 
     # ---------------------------------------------------------- journal
     @callback

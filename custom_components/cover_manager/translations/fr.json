@@ -45,7 +45,8 @@
           "window_sensors": "Capteurs d'ouverture (bloquent la fermeture)",
           "inherit_schedule": "Horaires : hériter de la configuration commune",
           "inherit_daynight": "Jour et nuit : hériter de la configuration commune",
-          "inherit_heat": "Météo et soleil : hériter de la configuration commune"
+          "inherit_heat": "Météo et soleil : hériter de la configuration commune",
+          "notify_enabled": "Notifications : prévenir pour ce groupe"
         },
         "data_description": {
           "lux_sensor": "Méthode jour/nuit par la luminosité. Si un capteur est choisi, le suivi du lever et du coucher du soleil est ignoré.",

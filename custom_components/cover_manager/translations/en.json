@@ -45,7 +45,8 @@
           "window_sensors": "Door/window sensors (block closing)",
           "inherit_schedule": "Schedule: inherit from the shared configuration",
           "inherit_daynight": "Day and night: inherit from the shared configuration",
-          "inherit_heat": "Weather and sun: inherit from the shared configuration"
+          "inherit_heat": "Weather and sun: inherit from the shared configuration",
+          "notify_enabled": "Notifications: alert for this group"
         },
         "data_description": {
           "lux_sensor": "Day/night method based on light. When a sensor is selected, sunrise/sunset tracking is ignored.",

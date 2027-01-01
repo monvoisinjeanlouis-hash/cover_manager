@@ -31,7 +31,7 @@ env = {"TZ": "Europe/Paris", "PATH": "/usr/bin:/bin"}
 
 for name in names:
     width = 560 if name in card else 1040
-    size = f"--window-size={width},3200"
+    size = f"--window-size={width},4800"
     dom = subprocess.run([*common, size, "--dump-dom", BASE + name], capture_output=True, text=True, env=env, timeout=90).stdout
     m = re.search(r'<pre id="rect">(.*?)</pre>', dom, re.S)
     if not m or not m.group(1).strip():

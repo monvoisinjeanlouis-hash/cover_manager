@@ -13,7 +13,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 
@@ -25,8 +25,10 @@ from .const import (
     CARD_FILE,
     CONF_SHOW_IN_SIDEBAR,
     DATA_CENTRAL,
+    DATA_NOTIFIER,
     DEFAULTS,
     DOMAIN,
+    GLOBAL_KEYS,
     INHERITABLE_SECTIONS,
     PANEL_COMPONENT,
     PANEL_ICON,
@@ -99,6 +101,7 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         ws_update_entry,
         ws_delete_entry,
         ws_reapply,
+        ws_test_notification,
     ):
         websocket_api.async_register_command(hass, command)
 
@@ -247,9 +250,9 @@ def ws_list_entries(hass: HomeAssistant, connection, msg) -> None:
                 "title": entry.title,
                 "state": entry.state.value,
                 # Réglages propres au groupe, conservés même pour une section héritée.
-                # Sans les réglages avancés, globaux (configuration commune).
+                # Sans les réglages globaux (configuration commune).
                 "options": {
-                    k: v for k, v in {**DEFAULTS, **own}.items() if k not in ADVANCED_KEYS
+                    k: v for k, v in {**DEFAULTS, **own}.items() if k not in GLOBAL_KEYS
                 },
                 # Réglages réellement appliqués, après héritage.
                 "effective": resolve_options(own, central),
@@ -363,3 +366,17 @@ async def ws_reapply(hass: HomeAssistant, connection, msg) -> None:
     coordinator.reset_applied()
     await coordinator.async_refresh()
     connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/notify/test",
+        vol.Required("targets"): vol.All([cv.entity_id], vol.Length(min=1)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_test_notification(hass: HomeAssistant, connection, msg) -> None:
+    """Envoie un message d'essai aux destinataires affichés dans le panneau."""
+    errors = await hass.data[DATA_NOTIFIER].async_test(msg["targets"])
+    connection.send_result(msg["id"], {"errors": errors})

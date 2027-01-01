@@ -69,6 +69,15 @@ WEATHER_CONDITIONS = (
     "sunny", "partlycloudy", "cloudy", "windy", "windy-variant", "fog", "exceptional",
 )
 
+# Notifications : réglages globaux, sauf l'activation, propre à chaque groupe.
+CONF_NOTIFY_ENABLED = "notify_enabled"
+CONF_NOTIFY_TARGETS = "notify_targets"  # Entités notify ; vide : aucun envoi.
+CONF_NOTIFY_BLOCKED = "notify_blocked"  # Fermeture bloquée par une ouverture
+CONF_NOTIFY_BLOCKED_DELAY = "notify_blocked_delay"  # minutes
+CONF_NOTIFY_UNAVAILABLE = "notify_unavailable"  # Volet indisponible
+CONF_NOTIFY_UNAVAILABLE_DELAY = "notify_unavailable_delay"  # minutes
+CONF_NOTIFY_MODES = "notify_modes"  # Entrée et sortie des journées chaudes et froides
+
 # Configuration commune : chaque groupe hérite, section par section, des
 # réglages centraux ou garde les siens. Le nom, les volets, l'orientation de la
 # façade (azimut), les capteurs d'ouverture et l'activation des journées chaude
@@ -100,13 +109,23 @@ ADVANCED_KEYS = frozenset({
     CONF_SUNNY_CONDITIONS, CONF_FORECAST_REFRESH,
 })
 # Réglages enregistrés dans la configuration commune.
-CENTRAL_KEYS = INHERITABLE_KEYS | ADVANCED_KEYS
+# Lus directement dans la configuration commune par les notifications : les
+# modifier ne recharge aucun groupe.
+NOTIFY_KEYS = frozenset({
+    CONF_NOTIFY_TARGETS, CONF_NOTIFY_BLOCKED, CONF_NOTIFY_BLOCKED_DELAY,
+    CONF_NOTIFY_UNAVAILABLE, CONF_NOTIFY_UNAVAILABLE_DELAY, CONF_NOTIFY_MODES,
+})
+# Réglages absents des groupes.
+GLOBAL_KEYS = ADVANCED_KEYS | NOTIFY_KEYS
+CENTRAL_KEYS = INHERITABLE_KEYS | GLOBAL_KEYS
 # Configuration commune chargée en mémoire, lue par chaque coordinateur.
 DATA_CENTRAL = "cover_manager_central"
 # Passages jour / nuit appris, partagés par les groupes (voir daylight.py).
 DATA_DAYLIGHT = "cover_manager_daylight"
 # Journal des mouvements de chaque groupe (voir journal.py).
 DATA_JOURNAL = "cover_manager_journal"
+# Alertes en cours et envoi des notifications (voir notifier.py).
+DATA_NOTIFIER = "cover_manager_notifier"
 
 DEFAULTS = {
     CONF_OPEN_TIME: "08:00:00",
@@ -138,6 +157,13 @@ DEFAULTS = {
     CONF_COLD_LUX_HYSTERESIS: 70,
     CONF_SUNNY_CONDITIONS: ["sunny", "partlycloudy"],
     CONF_FORECAST_REFRESH: 30,
+    CONF_NOTIFY_ENABLED: True,
+    CONF_NOTIFY_TARGETS: [],
+    CONF_NOTIFY_BLOCKED: True,
+    CONF_NOTIFY_BLOCKED_DELAY: 15,
+    CONF_NOTIFY_UNAVAILABLE: True,
+    CONF_NOTIFY_UNAVAILABLE_DELAY: 30,
+    CONF_NOTIFY_MODES: True,
 }
 
 # Après un échec (entité météo pas encore chargée au démarrage, service en

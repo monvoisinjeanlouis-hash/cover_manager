@@ -63,6 +63,7 @@ class DetailsTests(unittest.IsolatedAsyncioTestCase):
         self.events = []
         self.coordinator.log_event = lambda kind, **info: self.events.append({"type": kind, **info})
         self.coordinator._journal = lambda: list(self.events)
+        self.coordinator._notify = lambda data, now: None
         for name in (
             "_float", "_sustained", "_evaluate", "_apply", "_async_refresh_forecast",
             "_forecast_problem", "_result", "_record", "_day_periods", "_cover_details", "_sun_time", "_window", "_upcoming", "_light_change", "_announced", "_guaranteed", "_cold_openings", "_cold_mornings", "_sun_on_facade", "_evaluate_cold", "_cold_open", "_current_temperature", "_update_cold", "_after_cold_close",

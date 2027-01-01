@@ -13,6 +13,7 @@ Simple Cover Manager est une intégration personnalisée [Home Assistant](https:
 - **Respecte vos gestes** : un volet déplacé à la main garde sa position jusqu'au prochain changement de règle.
 - **Évite les allers-retours** : hystérésis et délais de confirmation sur la lumière, la température et l'ensoleillement.
 - **Explique chaque décision** : un panneau de gestion dédié, une carte de tableau de bord et un capteur **Règle active** donnent la règle appliquée et sa raison.
+- **Prévient quand il le faut** : fermeture bloquée, volet indisponible, début et fin des journées chaudes ou froides, sur Telegram ou un téléphone.
 - **Se configure une fois pour toute la maison** : une configuration commune, héritée ou personnalisée section par section dans chaque groupe.
 
 <p>
@@ -41,6 +42,7 @@ Le guide complet, pas à pas et illustré : **[Bien démarrer](docs/getting-star
 | [Journées chaudes](docs/chaleur.md) | Protection contre la chaleur d'après les prévisions. |
 | [Journées froides (bêta)](docs/froid.md) | Apports solaires et isolation d'après la température actuelle. |
 | [Capteurs d'ouverture](docs/ouvertures.md) | Blocage des fermetures, volets déplacés à la main. |
+| [Notifications](docs/notifications.md) | Être prévenu sur Telegram ou un téléphone. |
 | [Options](docs/options.md) | Toutes les options et leurs valeurs par défaut. |
 | [Algorithme de décision](docs/algorithme.md) | Priorités, schémas de décision, mécanismes anti-rebond. |
 | [Entités](docs/entites.md) | Interrupteurs, capteur **Règle active** et ses attributs. |

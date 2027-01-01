@@ -14,12 +14,14 @@ from .const import (
     CONF_INHERIT_HEAT,
     DATA_CENTRAL,
     DATA_JOURNAL,
+    DATA_NOTIFIER,
     DEFAULTS,
     DOMAIN,
 )
 from .coordinator import CoverManagerConfigEntry, CoverManagerCoordinator
 from .daylight import async_setup_daylight
 from .journal import async_setup_journal
+from .notifier import async_setup_notifier
 from .panel import async_ensure_panel, async_setup_panel, async_unregister_panel
 
 PLATFORMS: list[Platform] = [Platform.SWITCH, Platform.SENSOR]
@@ -33,6 +35,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     await async_setup_panel(hass)
     await async_setup_daylight(hass)
     await async_setup_journal(hass)
+    await async_setup_notifier(hass)
     return True
 
 
@@ -103,6 +106,8 @@ async def async_remove_entry(
 ) -> None:
     if (journal := hass.data.get(DATA_JOURNAL)) is not None:
         journal.remove(entry.entry_id)
+    if (notifier := hass.data.get(DATA_NOTIFIER)) is not None:
+        notifier.remove(entry.entry_id)
     remaining = [
         e for e in hass.config_entries.async_entries(DOMAIN)
         if e.entry_id != entry.entry_id

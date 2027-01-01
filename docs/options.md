@@ -63,6 +63,18 @@ Voir [Journées chaudes](chaleur.md) et [Journées froides](froid.md).
 | --- | --- | --- | --- |
 | Capteurs d'ouverture | aucun | non | Portes et fenêtres (`binary_sensor`) qui bloquent toute fermeture tant qu'elles sont ouvertes. Voir [Capteurs d'ouverture](ouvertures.md). |
 
+## Notifications
+
+Voir [Notifications](notifications.md). Sauf la première, ces options sont **globales** : elles se règlent dans la **Configuration commune** du panneau, et les modifier ne recharge aucun groupe.
+
+| Option | Par défaut | Portée | Description |
+| --- | --- | --- | --- |
+| Prévenir pour ce groupe | activée | groupe | Coupe toutes les alertes du groupe. |
+| Destinataires | aucun | globale | Entités `notify` ; sans elles, rien n'est envoyé. |
+| Fermeture bloquée | activée, `15 min` | globale | Délai de `0` à `240 min`. |
+| Volet indisponible | activée, `30 min` | globale | Délai de `1` à `1440 min`. |
+| Journées chaudes et froides | activée | globale | Entrée et sortie de chaque mode. |
+
 ## Réglages avancés
 
 Réglages **globaux** : ils se règlent uniquement dans l'onglet **Configuration commune** du [panneau](panneau.md#réglages-avancés) (section repliée en bas de page) et s'appliquent à tous les groupes, sans surcharge possible par groupe. Ils n'apparaissent pas dans le formulaire natif. Ces réglages affinent la réactivité des journées chaudes et froides ; les valeurs par défaut évitent les allers-retours des volets et conviennent à la plupart des installations. Dans le panneau, la section indique combien de valeurs s'écartent des valeurs par défaut, et le bouton **Rétablir les valeurs par défaut** les rétablit. Une modification recharge tous les groupes.

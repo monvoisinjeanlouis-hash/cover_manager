@@ -65,6 +65,7 @@ class DayNightTests(unittest.IsolatedAsyncioTestCase):
         self.events = []
         self.coordinator.log_event = lambda kind, **info: self.events.append({"type": kind, **info})
         self.coordinator._journal = lambda: list(self.events)
+        self.coordinator._notify = lambda data, now: None
         for name in (
             "_float", "_sustained", "_evaluate", "_apply", "_async_refresh_forecast",
             "_forecast_problem", "_result", "_record", "_day_periods", "_cover_details", "_sun_time", "_window",

@@ -227,6 +227,52 @@ const SECTIONS = [
     ],
   },
   {
+    title: "Alertes du groupe", icon: "mdi:bell-outline",
+    foldable: true,
+    summary: (o) => (o.notify_enabled ? "activées" : "désactivées"),
+    description: "Les destinataires et les types d'alerte se choisissent dans la configuration commune, section Notifications. "
+      + "Désactivez les alertes ici pour une pièce dont la fenêtre reste souvent ouverte, par exemple.",
+    fields: [
+      { key: "notify_enabled", label: "Prévenir pour ce groupe", type: "boolean" },
+    ],
+  },
+  {
+    // Réglages globaux, sans surcharge par groupe (`global`).
+    title: "Notifications", icon: "mdi:bell-outline",
+    global: true, foldable: true, notifyTest: true,
+    summary: (o) => {
+      const n = (o.notify_targets || []).length;
+      return n ? plural(n, "destinataire") : "aucun destinataire";
+    },
+    description: "Communes à tous les groupes ; chaque groupe peut couper les siennes. Sans destinataire, rien n'est envoyé. "
+      + "Chaque alerte donne un seul message. Avec Telegram, il est mis à jour quand la situation est réglée.",
+    groups: [
+      {
+        title: "Fermeture bloquée", icon: "mdi:window-open-variant", tone: "red", toggle: "notify_blocked",
+        description: "Une porte ou une fenêtre ouverte empêche des volets de descendre, le soir comme en journée chaude ou froide.",
+        keys: ["notify_blocked_delay"],
+      },
+      {
+        title: "Volet indisponible", icon: "mdi:cloud-off-outline", tone: "amber", toggle: "notify_unavailable",
+        description: "Un volet ne répond plus dans Home Assistant.",
+        keys: ["notify_unavailable_delay"],
+      },
+      {
+        title: "Journées chaudes et froides", icon: "mdi:thermometer", tone: "blue", toggle: "notify_modes",
+        description: "À l'entrée et à la sortie de chaque mode. Un passage au froid pendant la nuit est annoncé au matin.",
+        keys: [],
+      },
+    ],
+    fields: [
+      { key: "notify_targets", label: "Destinataires", type: "entities", domain: "notify" },
+      { key: "notify_blocked", type: "hidden" },
+      { key: "notify_blocked_delay", label: "Prévenir après", type: "number", min: 0, max: 240, step: 1, unit: "min" },
+      { key: "notify_unavailable", type: "hidden" },
+      { key: "notify_unavailable_delay", label: "Prévenir après", type: "number", min: 1, max: 1440, step: 1, unit: "min" },
+      { key: "notify_modes", type: "hidden" },
+    ],
+  },
+  {
     // Réglages globaux, propres à la configuration commune : ils s'appliquent à
     // tous les groupes, sans surcharge possible. Section repliée par défaut.
     title: "Réglages avancés", icon: "mdi:tune-variant",
@@ -565,8 +611,8 @@ class CoverManagerPanel extends HTMLElement {
     const central = this._mode === "central";
     const options = {};
     for (const section of SECTIONS) {
-      // Configuration commune : sections héritables et réglages avancés ; groupe : tout sauf ces derniers.
-      if (central ? !section.inherit && !section.advanced : section.advanced) continue;
+      // Configuration commune : sections héritables et réglages globaux ; groupe : tout sauf ces derniers.
+      if (central ? !section.inherit && !section.advanced && !section.global : section.advanced || section.global) continue;
       for (const f of section.fields) {
         if (f.key === "title" || (central && f.own)) continue;
         const v = raw[f.key];
@@ -595,7 +641,7 @@ class CoverManagerPanel extends HTMLElement {
       this._message = {
         text: result.reloaded.length
           ? `Configuration commune enregistrée ; groupes rechargés : ${result.reloaded.join(", ")}.`
-          : "Configuration commune enregistrée. Aucun groupe n'en hérite pour l'instant.",
+          : "Configuration commune enregistrée.",
       };
       setTimeout(() => this._load(), 800);
     } catch (err) {
@@ -674,6 +720,18 @@ class CoverManagerPanel extends HTMLElement {
     try {
       await this._hass.callWS({ type: "cover_manager/reapply", entry_id: this._selected });
       this._flash("Cible courante renvoyée aux volets.");
+    } catch (err) {
+      this._flash(`Échec : ${err.message || err}`, true);
+    }
+  }
+
+  // Essai vers les destinataires affichés, même s'ils ne sont pas encore enregistrés.
+  async _testNotification() {
+    try {
+      const { errors } = await this._hass.callWS({ type: "cover_manager/notify/test", targets: this._draft.notify_targets });
+      const failed = Object.entries(errors);
+      if (failed.length) this._flash(`Échec : ${failed.map(([id, e]) => `${this._name(id)} (${e})`).join(", ")}`, true);
+      else this._flash("Message d'essai envoyé.");
     } catch (err) {
       this._flash(`Échec : ${err.message || err}`, true);
     }
@@ -1102,8 +1160,8 @@ class CoverManagerPanel extends HTMLElement {
 
   _sections() {
     const list = this._mode === "central"
-      ? SECTIONS.filter((s) => s.inherit || s.advanced)
-      : SECTIONS.filter((s) => !s.advanced && !(this._coversInStatus && s.fields.some((f) => f.type === "covers")));
+      ? SECTIONS.filter((s) => s.inherit || s.advanced || s.global)
+      : SECTIONS.filter((s) => !s.advanced && !s.global && !(this._coversInStatus && s.fields.some((f) => f.type === "covers")));
     return list.map((s) => {
       const locked = this._locked(s);
       const src = this._sectionValues(s, locked);
@@ -1134,6 +1192,9 @@ class CoverManagerPanel extends HTMLElement {
             ? ", sauf l'activation des journées chaude et froide, propre à chaque groupe" : ""}.</span>
           <button type="button" class="link" data-goto-central>Modifier la configuration commune</button></div>` : ""}
         ${body}
+        ${!folded && s.notifyTest ? `<div class="row wrap">
+          <button type="button" class="btn" id="notify-test" ${(src.notify_targets || []).length ? "" : "disabled"}>
+            <ha-icon icon="mdi:send-outline"></ha-icon>Envoyer un message d'essai</button></div>` : ""}
         ${!folded && s.advanced ? `<div class="row wrap">
           <button type="button" class="btn" id="advanced-reset" ${locked || !changed.length ? "disabled" : ""}>
             <ha-icon icon="mdi:restore"></ha-icon>Rétablir les valeurs par défaut</button></div>` : ""}
@@ -1810,6 +1871,7 @@ class CoverManagerPanel extends HTMLElement {
       this._advancedOpen = !this._advancedOpen;
       this._render();
     });
+    root.getElementById("notify-test")?.addEventListener("click", () => this._testNotification());
     root.getElementById("advanced-reset")?.addEventListener("click", () => this._resetAdvanced());
     root.querySelectorAll("[data-fold]").forEach((btn) =>
       btn.addEventListener("click", () => this._toggleFold(btn.dataset.fold))

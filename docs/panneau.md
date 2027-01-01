@@ -98,7 +98,7 @@ Les 40 derniers événements de chaque groupe sont conservés, même après un r
 
 ## Modifier un groupe
 
-Sous l'état, le formulaire reprend toutes les options du groupe, par section : **Général** (nom), **Orientation de la façade**, **Horaires**, **Jour et nuit**, **Météo et soleil** et **Sécurité**. La barre en bas de page enregistre ou annule les modifications.
+Sous l'état, le formulaire reprend toutes les options du groupe, par section : **Général** (nom), **Orientation de la façade**, **Horaires**, **Jour et nuit**, **Météo et soleil**, **Sécurité** et **Alertes du groupe**. La barre en bas de page enregistre ou annule les modifications.
 
 Dans **Jour et nuit**, choisissez une méthode : seuls ses réglages sont affichés.
 
@@ -106,7 +106,7 @@ Dans **Météo et soleil**, les blocs **Journée chaude** et **Journée froide (
 
 ### Sections repliables
 
-Pour alléger la page, les sections **Orientation de la façade**, **Horaires**, **Jour et nuit**, **Météo et soleil** et **Sécurité** se replient d'un clic sur leur titre. Repliée, une section affiche un résumé de ses réglages :
+Pour alléger la page, les sections **Orientation de la façade**, **Horaires**, **Jour et nuit**, **Météo et soleil**, **Sécurité** et **Alertes du groupe** se replient d'un clic sur leur titre. Repliée, une section affiche un résumé de ses réglages :
 
 | Section | Résumé affiché |
 | --- | --- |
@@ -115,6 +115,7 @@ Pour alléger la page, les sections **Orientation de la façade**, **Horaires**,
 | Jour et nuit | Méthode choisie |
 | Météo et soleil | Modes actifs et leurs seuils (« chaleur dès 28 °C · froid sous 6 °C »), ou l'absence d'entité météo |
 | Sécurité | Nombre de capteurs d'ouverture |
+| Alertes du groupe | Activées ou désactivées |
 
 ![Sections repliées](screenshots/sections-repliees.png)
 
@@ -158,6 +159,10 @@ Le nom du groupe, ses volets, l'**orientation de la façade**, les **capteurs d'
 ![Section Météo et soleil héritée : activation propre au groupe](screenshots/heritage-meteo.png)
 
 Les groupes créés avant la configuration commune gardent leurs propres réglages jusqu'à ce que vous choisissiez **Commune**. La configuration commune est conservée après un redémarrage ; tant qu'elle n'a pas été modifiée, elle contient les valeurs par défaut.
+
+### Notifications
+
+La section **Notifications** choisit les destinataires et les alertes, communs à tous les groupes. Voir [Notifications](notifications.md).
 
 ### Réglages avancés
 

@@ -20,10 +20,10 @@ from homeassistant.helpers.selector import (
 
 from .const import *  # noqa: F403
 from .const import (
-    ADVANCED_KEYS,
     CENTRAL_KEYS,
     DEFAULTS,
     DOMAIN,
+    GLOBAL_KEYS,
     INHERITABLE_SECTIONS,
     WEATHER_CONDITIONS,
 )
@@ -89,6 +89,16 @@ def _options_fields(o: dict) -> dict:
         vol.Optional(CONF_WINDOW_SENSORS, description=_suggest(o, CONF_WINDOW_SENSORS)): EntitySelector(
             EntitySelectorConfig(domain="binary_sensor", multiple=True)
         ),
+        vol.Optional(CONF_NOTIFY_ENABLED, default=d(CONF_NOTIFY_ENABLED)): BooleanSelector(),
+        # Notifications, globales : configuration commune uniquement.
+        vol.Optional(CONF_NOTIFY_TARGETS, description=_suggest(o, CONF_NOTIFY_TARGETS)): EntitySelector(
+            EntitySelectorConfig(domain="notify", multiple=True)
+        ),
+        vol.Optional(CONF_NOTIFY_BLOCKED, default=d(CONF_NOTIFY_BLOCKED)): BooleanSelector(),
+        vol.Optional(CONF_NOTIFY_BLOCKED_DELAY, default=d(CONF_NOTIFY_BLOCKED_DELAY)): _num(0, 240, 1, "min"),
+        vol.Optional(CONF_NOTIFY_UNAVAILABLE, default=d(CONF_NOTIFY_UNAVAILABLE)): BooleanSelector(),
+        vol.Optional(CONF_NOTIFY_UNAVAILABLE_DELAY, default=d(CONF_NOTIFY_UNAVAILABLE_DELAY)): _num(1, 1440, 1, "min"),
+        vol.Optional(CONF_NOTIFY_MODES, default=d(CONF_NOTIFY_MODES)): BooleanSelector(),
         # Réglages avancés, globaux : configuration commune uniquement.
         vol.Optional(CONF_HEAT_HYSTERESIS, default=d(CONF_HEAT_HYSTERESIS)): _num(0, 10, 0.5, "°C"),
         vol.Optional(CONF_COLD_HYSTERESIS, default=d(CONF_COLD_HYSTERESIS)): _num(0, 10, 0.5, "°C"),
@@ -112,14 +122,14 @@ def _options_fields(o: dict) -> dict:
 
 
 def _options_schema(o: dict) -> vol.Schema:
-    """Options d'un groupe : sans les réglages avancés, globaux."""
+    """Options d'un groupe : sans les réglages globaux."""
     return vol.Schema(
-        {k: v for k, v in _options_fields(o).items() if k.schema not in ADVANCED_KEYS}
+        {k: v for k, v in _options_fields(o).items() if k.schema not in GLOBAL_KEYS}
     )
 
 
 def _central_schema(o: dict) -> vol.Schema:
-    """Configuration commune : réglages héritables et réglages avancés."""
+    """Configuration commune : réglages héritables et réglages globaux."""
     return vol.Schema(
         {k: v for k, v in _options_fields(o).items() if k.schema in CENTRAL_KEYS}
     )
