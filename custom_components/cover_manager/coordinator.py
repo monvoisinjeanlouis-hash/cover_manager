@@ -918,11 +918,11 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     }
             # Prochain changement possible depuis l'état actuel, pour les tableaux
             # de bord : l'ouverture si les volets sont fermés pour la nuit, la
-            # fermeture sinon. Sans décision établie, les deux sont annoncés.
-            only = None if rule in (RULE_WAITING, RULE_PAUSED) else (
-                "ouverture" if rule == RULE_NIGHT else "fermeture"
+            # fermeture sinon. En attente, l'état jour / nuit est inconnu : rien
+            # n'est annoncé.
+            details["prochains"] = [] if rule == RULE_WAITING else self._upcoming(
+                now, "ouverture" if rule == RULE_NIGHT else "fermeture"
             )
-            details["prochains"] = self._upcoming(now, only)
         return {
             "target": target, "rule": rule, "reason": reason, "blocked_by": blocked_by,
             "forecast_max": self._forecast_max,

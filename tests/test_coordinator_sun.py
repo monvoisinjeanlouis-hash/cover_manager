@@ -280,15 +280,12 @@ class UpcomingTests(SunFixture):
         self.assertEqual(self.announced(6), [("ouverture", "2026-12-02T08:30:00")])
         self.assertEqual(self.announced(22), [("ouverture", "2026-12-03T08:30:00")])
 
-    def test_waiting_announces_both_changes(self):
+    def test_waiting_announces_nothing(self):
         self.at(12)
         self.coordinator.covers = []
         self.evaluate()
         result = self.coordinator._result(None, RULE_WAITING, "", [], self.now)
-        self.assertEqual(
-            [e["type"] for e in result["details"]["prochains"]],
-            ["fermeture", "ouverture"],
-        )
+        self.assertEqual(result["details"]["prochains"], [])
 
     def test_dark_evening_announces_tomorrow_opening(self):
         # Ouverts dans la journée, puis nuit confirmée par la lumière avant
