@@ -107,6 +107,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._day: bool | None = None
         # Dernier jour où le mode jour a été atteint : une nuit tombée ensuite
         # (soir sombre dans la plage) n'annonce plus d'ouverture avant demain.
+        # Conservé d'un démarrage à l'autre (voir `memory`).
         self._opened_on: date | None = None
         self._heat = False
         # Journée froide (bêta), d'après la température actuelle (None : pas
@@ -128,6 +129,35 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # Périodes de soleil sur la façade, calculées une fois par jour et par réglage.
         self._facade_cache: dict[tuple, list[tuple[datetime, datetime]]] = {}
         self._unsub = None
+
+    # ----------------------------------------------------------- mémoire
+    @property
+    def memory(self) -> dict:
+        """Ce qu'un redémarrage ou un rechargement ne doit pas faire oublier."""
+        return {
+            "jour_atteint": self._opened_on.isoformat() if self._opened_on else None,
+            # Fermés pour le soir d'une journée froide : un redoux ne rouvre pas.
+            "soir_froid": bool(self._cold) and self._after_cold_close(dt_util.now()),
+        }
+
+    def restore_memory(self, memory: dict) -> None:
+        """Reprend `memory`, avant la première évaluation ; ne vaut que le jour même."""
+        today = dt_util.now().date()
+        if memory.get("jour_atteint") != today.isoformat():
+            return
+        self._opened_on = today
+        if memory.get("soir_froid"):
+            self._cold = True
+
+    def _night_fallen(self, now: datetime) -> bool:
+        """Vrai quand la nuit est tombée après le jour d'aujourd'hui.
+
+        Après un démarrage, le jour et la nuit sont encore inconnus : une
+        lumière en cours de confirmation indique qu'il fait toujours jour.
+        """
+        if self._day or self._opened_on != now.date():
+            return False
+        return self._day is False or "bright" not in self._since
 
     # ------------------------------------------------------------ config
     @property
@@ -381,7 +411,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
             window_open = opening
             if opening >= closing:
                 continue  # Plage vide ce jour-là : les volets restent fermés.
-            if offset == 0 and not self._day and self._opened_on == now.date():
+            if offset == 0 and window_open <= now and self._night_fallen(now):
                 opening = None  # Nuit tombée après le jour : ouverture demain.
             elif offset == 0 and lux:
                 if self._day and opening <= now:
@@ -940,7 +970,7 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         d'aujourd'hui. Sans capteur : après le coucher du soleil.
         """
         if self.opts.get(CONF_LUX_SENSOR):
-            return not self._day and self._opened_on == now.date()
+            return self._night_fallen(now)
         window = self._window(now, cold=True)
         return window["cold_close"] and now.time() >= window["close"]
 

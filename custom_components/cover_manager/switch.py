@@ -7,7 +7,7 @@ from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.helpers.restore_state import ExtraStoredData, RestoredExtraData, RestoreEntity
 
 from .const import CONF_COLD_ENABLED, CONF_HEAT_ENABLED, DEFAULTS, DOMAIN, PANEL_URL
 from .coordinator import CoverManagerConfigEntry, CoverManagerCoordinator
@@ -57,8 +57,15 @@ class CoverManagerSwitch(RestoreEntity, SwitchEntity):
     def is_on(self) -> bool:
         return self._coordinator.enabled
 
+    @property
+    def extra_restore_state_data(self) -> ExtraStoredData:
+        # Enregistré par Home Assistant avec l'état de l'interrupteur.
+        return RestoredExtraData(self._coordinator.memory)
+
     async def async_added_to_hass(self) -> None:
         # Sans demander d'évaluation : la première a lieu juste après (async_setup_entry).
+        if (extra := await self.async_get_last_extra_data()) is not None:
+            self._coordinator.restore_memory(extra.as_dict())
         if (last := await self.async_get_last_state()) is not None:
             self._coordinator.enabled = last.state != "off"
             _LOGGER.info(

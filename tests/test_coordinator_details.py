@@ -66,7 +66,7 @@ class DetailsTests(unittest.IsolatedAsyncioTestCase):
         self.coordinator._notify = lambda data, now: None
         for name in (
             "_float", "_sustained", "_evaluate", "_apply", "_async_refresh_forecast",
-            "_forecast_problem", "_result", "_record", "_day_periods", "_cover_details", "_sun_time", "_window", "_upcoming", "_light_change", "_announced", "_guaranteed", "_cold_openings", "_cold_mornings", "_sun_on_facade", "_evaluate_cold", "_cold_open", "_current_temperature", "_update_cold", "_after_cold_close",
+            "_forecast_problem", "_result", "_record", "_day_periods", "_cover_details", "_sun_time", "_window", "_upcoming", "_light_change", "_night_fallen", "_announced", "_guaranteed", "_cold_openings", "_cold_mornings", "_sun_on_facade", "_evaluate_cold", "_cold_open", "_current_temperature", "_update_cold", "_after_cold_close",
         ):
             method = getattr(CoverManagerCoordinator, name)
             setattr(self.coordinator, name, method.__get__(self.coordinator))

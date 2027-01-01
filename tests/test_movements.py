@@ -1,5 +1,6 @@
 """Mouvements annoncés en journée chaude ou froide, comparés à ceux du moteur."""
 
+import json
 import unittest
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
@@ -222,6 +223,70 @@ class FacadeTests(MovementCase):
 
     def test_sun_never_reaches_the_facade(self):
         self.assertEqual(facade_intervals(OBSERVER, WINTER, *NORTH, 5), [])
+
+
+class RestartTests(MovementCase):
+    """Un redémarrage ou un rechargement n'oublie pas la journée écoulée."""
+
+    def restart(self, house, hour, minute=0, temperature=None, **options):
+        """Groupe rechargé à l'heure dite, après une journée complète."""
+        self.run_day(house, (hour, minute))
+        with patch(
+            "custom_components.cover_manager.coordinator.dt_util.now", side_effect=lambda: house.now
+        ):
+            memory = json.loads(json.dumps(house.memory))
+            new = House(house.now.date(), SOUTH, temperature=house.temperature)
+            new.options = {**house.options, **options}
+            new.now = house.now
+            if temperature is not None:
+                new.temperature = temperature
+            new.restore_memory(memory)
+        return new
+
+    def opening(self, events):
+        return next(e for e in events if e["type"] == "ouverture")
+
+    def test_evening_restart_announces_tomorrow(self):
+        house = self.restart(House(WINTER, SOUTH), 20)
+        for _, _, rule, events in self.run_day(house, (20, 34)):
+            if rule == RULE_WAITING and not events:
+                continue
+            event = self.opening(events)
+            self.assertEqual((event["heure"][:10], event["statut"]), ("2026-12-22", "estime"))
+        self.assertEqual(rule, RULE_NIGHT)
+
+    def test_midday_restart_still_confirms_the_day(self):
+        house = self.restart(House(WINTER, SOUTH), 12)
+        house.step()
+        self.assertFalse(house._night_fallen(house.now))
+        self.assertEqual(self.run_day(house, (12, 30))[-1][2], RULE_DAY)
+
+    def test_opening_postponed_by_the_reload_stays_announced_today(self):
+        for sensor in ("sensor.lux", None):
+            with self.subTest(sensor=sensor):
+                house = House(WINTER, SOUTH, **{CONF_LUX_SENSOR: sensor})
+                house = self.restart(house, 12, open_time="14:00:00")
+                event = self.opening(house.step()[2])
+                self.assertEqual(event["heure"][:16], "2026-12-21T14:00")
+
+    def test_mild_evening_does_not_reopen_after_restart(self):
+        for sensor in ("sensor.lux", None):
+            with self.subTest(sensor=sensor):
+                house = House(WINTER, SOUTH, temperature=2, **{CONF_LUX_SENSOR: sensor})
+                house = self.restart(house, 18, temperature=12)
+                steps = self.run_day(house, (22, 0))
+                self.assertNotIn(100, {target for _, target, *_ in steps})
+                self.assertTrue(house._cold)
+
+    def test_memory_of_another_day_is_ignored(self):
+        house = House(WINTER, SOUTH)
+        with patch(
+            "custom_components.cover_manager.coordinator.dt_util.now", return_value=house.now
+        ):
+            house.restore_memory({"jour_atteint": "2026-12-20", "soir_froid": True})
+            house.restore_memory({})
+        self.assertIsNone(house._opened_on)
+        self.assertIsNone(house._cold)
 
 
 if __name__ == "__main__":

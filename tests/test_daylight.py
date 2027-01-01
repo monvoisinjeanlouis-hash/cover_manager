@@ -160,7 +160,7 @@ class UpcomingEstimateTests(ParisCase):
             entry=SimpleNamespace(title="Salon"), hass=SimpleNamespace(data={}),
             _day=False, _cold=False, _since={}, _opened_on=None,
         )
-        for name in ("_window", "_upcoming", "_light_change", "_light_key", "_light_estimate"):
+        for name in ("_window", "_upcoming", "_light_change", "_night_fallen", "_light_key", "_light_estimate"):
             setattr(self.coordinator, name,
                     getattr(CoverManagerCoordinator, name).__get__(self.coordinator))
         self.coordinator.hass.data[DATA_DAYLIGHT] = SimpleNamespace(estimate=self.estimate)
