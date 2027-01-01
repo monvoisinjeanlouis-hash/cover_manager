@@ -6,6 +6,22 @@ Simple Cover Manager ajoute une page **Gestion des volets** (`/cover-manager`), 
 
 L'en-tête résume le nombre de groupes et de volets, et indique si tous les automatismes sont actifs. Les onglets donnent accès à la **Configuration commune**, à chaque groupe et à la création d'un **Nouveau groupe**. Le panneau s'ouvre sur la **Configuration commune**.
 
+### Badges de l'en-tête
+
+À droite de l'en-tête, des badges donnent la situation en un coup d'œil. Survolez-les pour le détail ; un clic sur un badge de la première ligne ouvre la fiche de l'entité.
+
+| Badge | Ce qu'il indique |
+| --- | --- |
+| **Azimut** | Direction du soleil ; orange si au moins une façade est dans l'axe du soleil, celui-ci étant assez haut. |
+| **Élévation** | Hauteur du soleil, et s'il monte ou descend. |
+| **Température** | Température extérieure (sonde, sinon météo) et état du ciel ; bleu en journée froide. |
+| **Maximum prévu** | Maximum du jour ; rouge en journée chaude. |
+| **Luminosité** | Mesure du capteur, s'il y en a un. |
+| **Règles actives** | Nombre de groupes pour chaque règle en cours. |
+| **Volets à surveiller** | Nombre de volets à la fermeture bloquée, indisponibles ou déplacés à la main, seulement s'il y en a. |
+
+Un badge rouge affichant « — » signale une mesure indisponible. Si les groupes utilisent des entités différentes, l'en-tête montre celle du premier groupe qui en a une.
+
 ## État d'un groupe
 
 L'onglet d'un groupe commence par son état en direct :

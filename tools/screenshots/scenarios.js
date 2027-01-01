@@ -35,7 +35,7 @@ const GROUPS = [
 const slug = (id) => id;
 
 // Construit l'objet hass : entrées, capteurs « Règle active », volets, météo.
-function makeHass({ rules, covers = {}, extra = {}, sunUp = true, inherit = true }) {
+function makeHass({ rules, covers = {}, extra = {}, sunUp = true, inherit = true, summer = false }) {
   const states = {};
   const entities = {};
   const devices = {};
@@ -48,10 +48,12 @@ function makeHass({ rules, covers = {}, extra = {}, sunUp = true, inherit = true
       friendly_name: name, current_position: typeof pos === "number" ? pos : 64, supported_features: 15,
     });
   }
-  st("sun.sun", sunUp ? "above_horizon" : "below_horizon", { azimuth: 160, elevation: 15 });
-  st("weather.maison", "sunny", { friendly_name: "Maison", temperature: 3 });
+  st("sun.sun", sunUp ? "above_horizon" : "below_horizon", 
+    !sunUp ? { azimuth: 318, elevation: -6, rising: false }
+      : summer ? { azimuth: 196, elevation: 52, rising: false } : { azimuth: 158, elevation: 15, rising: true });
+  st("weather.maison", "sunny", { friendly_name: "Maison", temperature: summer ? 27 : 3 });
   st("sensor.luminosite_exterieure", "32450", { friendly_name: "Luminosité extérieure", device_class: "illuminance", unit_of_measurement: "lx" });
-  st("sensor.temperature_exterieure", "3.4", { friendly_name: "Température extérieure", device_class: "temperature", unit_of_measurement: "°C" });
+  st("sensor.temperature_exterieure", summer ? "27.4" : "3.4", { friendly_name: "Température extérieure", device_class: "temperature", unit_of_measurement: "°C" });
   st("binary_sensor.porte_fenetre_cuisine", "off", { friendly_name: "Porte-fenêtre cuisine (ouverture)" });
   const entries = GROUPS.map((g) => {
     const flags = inherit ? { inherit_schedule: true, inherit_daynight: true, inherit_heat: true } : {};
@@ -183,7 +185,7 @@ const unionOf = (els) => ({ getBoundingClientRect: () => {
 
 export const SCENARIOS = {
   "panneau-chaleur": {
-    now: SUMMER, hass: () => makeHass({ rules: hotRules, covers: hotCovers }),
+    now: SUMMER, hass: () => makeHass({ rules: hotRules, covers: hotCovers, summer: true }),
     act: async (el) => { el.shadowRoot.querySelector(".page").style.minHeight = "0"; },
     target: (el) => el.shadowRoot.querySelector(".page"), crop: { maxH: 770 },
   },

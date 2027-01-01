@@ -32,6 +32,27 @@ const COVER_STATUS = {
   en_attente: { label: "En attente", tone: "grey", hint: "La cible sera envoyée à la prochaine évaluation." },
 };
 
+const CARDINALS = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
+
+// États météo dont l'icône ne suit pas la forme « mdi:weather-<état> ».
+const WEATHER_ICONS = {
+  "clear-night": "mdi:weather-night",
+  partlycloudy: "mdi:weather-partly-cloudy",
+  exceptional: "mdi:alert-circle-outline",
+  unavailable: "mdi:cloud-off-outline",
+  unknown: "mdi:cloud-off-outline",
+};
+
+// Situations de volets signalées dans l'en-tête, seulement si elles se présentent.
+const COVER_ALERTS = [
+  { status: "fermeture_bloquee", icon: "mdi:window-open-variant", label: "Fermeture bloquée" },
+  { status: "indisponible", icon: "mdi:lan-disconnect", label: "Volets indisponibles" },
+  { status: "deplace_manuellement", icon: "mdi:hand-back-right-outline", label: "Déplacés à la main" },
+];
+
+// Mesure numérique d'un état ou d'un attribut, sinon null.
+const num = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+
 // Description des champs, regroupés par section ; mêmes clés que les options natives.
 // `inherit` : drapeau qui fait hériter la section de la configuration commune.
 const SECTIONS = [
@@ -316,6 +337,8 @@ class CoverManagerPanel extends HTMLElement {
     this._message = null;
     this._busy = false;
     this._watched = [];
+    // Entités suivies par les badges de l'en-tête, tous groupes confondus.
+    this._glanceWatched = [];
     // Section des réglages avancés dépliée (repliée par défaut).
     this._advancedOpen = false;
     // Sections repliables repliées, par titre ; mémorisées dans le navigateur.
@@ -356,6 +379,8 @@ class CoverManagerPanel extends HTMLElement {
     // Ne redessiner l'état en direct que si une entité suivie a changé.
     if (this._watched.some((id) => old.states[id] !== hass.states[id])) {
       this._renderStatus();
+      this._renderTopStatus();
+    } else if (this._glanceWatched.some((id) => old.states[id] !== hass.states[id])) {
       this._renderTopStatus();
     }
   }
@@ -696,7 +721,7 @@ class CoverManagerPanel extends HTMLElement {
           ${this._icon("mdi:window-shutter-auto", "indigo")}
           <div class="grow"><div class="ttl big">Gestion des volets</div><div class="sub">${esc(sub)}</div></div>
           <div class="row hdr-actions">
-            <span id="top-status">${this._topStatus()}</span>
+            <div class="glance" id="top-status">${this._glance()}</div>
             ${this._settings ? `
               <button class="rbtn ${show ? "on" : ""}" id="sidebar" aria-pressed="${show}"
                 title="Afficher un raccourci vers cette page dans le menu de Home Assistant"
@@ -704,6 +729,121 @@ class CoverManagerPanel extends HTMLElement {
           </div>
         </div>
       </header>`;
+  }
+
+  // Badge de l'en-tête : `title` le détaille au survol, `entity` ouvre sa fiche au clic.
+  _badge({ icon, text, title, tone = "grey", entity, rotate }) {
+    const [fg, bg] = this._tone(tone);
+    const tag = entity ? "button" : "span";
+    return `<${tag} class="pill gbadge" style="background:${bg};color:${fg}" title="${esc(title)}" aria-label="${esc(title)}"
+      ${entity ? `type="button" data-more-info="${esc(entity)}"` : 'role="img"'}><ha-icon icon="${esc(icon)}"
+      ${rotate != null ? `style="transform:rotate(${rotate}deg)"` : ""}></ha-icon>${esc(text)}</${tag}>`;
+  }
+
+  // Badges de l'en-tête : conditions extérieures, puis état de l'ensemble des groupes.
+  _glance() {
+    const entries = this._entries || [];
+    if (!entries.length || !this._hass) return "";
+    const states = this._hass.states;
+    const effective = (e) => e.effective || e.options;
+    const details = (e) => states[e.sensor_entity]?.attributes.details || {};
+    // Entité du premier groupe qui en utilise une, sinon celle de la configuration commune.
+    const pick = (key) => entries.map((e) => effective(e)[key]).find(Boolean) || this._centralValues()[key];
+    const weatherId = pick("weather_entity");
+    const probeId = pick("outdoor_temp_sensor");
+    const luxId = pick("lux_sensor") || pick("cold_lux_sensor");
+    this._glanceWatched = [
+      "sun.sun", weatherId, probeId, luxId, ...entries.flatMap((e) => [e.sensor_entity, e.switch_entity]),
+    ].filter(Boolean);
+    const outside = [];
+    const groups = [];
+
+    // --- Soleil : direction et hauteur
+    const sun = states["sun.sun"]?.attributes;
+    const azimuth = num(sun?.azimuth);
+    const elevation = num(sun?.elevation);
+    if (azimuth != null && elevation != null) {
+      const az = Math.round(azimuth) % 360;
+      const el = Math.round(elevation);
+      const up = elevation > 0;
+      // Mêmes critères que le moteur : soleil dans l'axe de la façade et assez haut.
+      const sunny = entries.filter((e) => {
+        const o = effective(e);
+        const { azimuth_min: lo, azimuth_max: hi } = o;
+        const facing = lo <= hi ? azimuth >= lo && azimuth <= hi : azimuth >= lo || azimuth <= hi;
+        const min = details(e).froid?.journee_froide ? o.cold_min_elevation ?? o.min_elevation : o.min_elevation;
+        return facing && elevation >= min;
+      }).map((e) => e.title);
+      outside.push(this._badge({
+        icon: "mdi:navigation", rotate: az, entity: "sun.sun", tone: sunny.length ? "amber" : "grey",
+        text: `${az}° ${CARDINALS[Math.round(az / 45) % 8]}`,
+        title: `Azimut du soleil : ${az}° · ${sunny.length ? `façades dans l'axe : ${sunny.join(", ")}` : "aucune façade dans l'axe"}`,
+      }));
+      outside.push(this._badge({
+        icon: up ? "mdi:sun-angle-outline" : "mdi:weather-night", entity: "sun.sun", tone: up ? "grey" : "indigo",
+        text: `${el}° ${sun.rising ? "↑" : "↓"}`,
+        title: `Élévation du soleil : ${el}° (${sun.rising ? "monte" : "descend"})`,
+      }));
+    }
+
+    // --- Température actuelle : sonde si elle répond, sinon météo, comme le moteur
+    if (weatherId || probeId) {
+      const w = states[weatherId];
+      const probe = num(states[probeId]?.state);
+      const temp = probe ?? num(w?.attributes.temperature);
+      const source = probe != null || !weatherId ? probeId : weatherId;
+      const unit = (probe != null ? states[probeId].attributes.unit_of_measurement : w?.attributes.temperature_unit) || "°C";
+      const cold = entries.some((e) => details(e).froid?.journee_froide);
+      const sky = w?.state ?? "unavailable";
+      outside.push(this._badge({
+        icon: weatherId ? WEATHER_ICONS[sky] || `mdi:weather-${sky}` : "mdi:thermometer", entity: source,
+        tone: temp == null ? "red" : cold ? "blue" : "grey",
+        text: temp == null ? "—" : `${Math.round(temp)}°`,
+        title: temp == null ? `${this._name(source)} : température indisponible`
+          : `Température extérieure : ${temp} ${unit} (${this._name(source)})${cold ? " · journée froide" : ""}`,
+      }));
+    }
+
+    // --- Maximum prévu, lu par les groupes actifs
+    const reading = entries.find((e) => effective(e).weather_entity === weatherId
+      && states[e.sensor_entity]?.state !== "paused" && states[e.sensor_entity]?.attributes.temperature_max_prevue != null);
+    if (weatherId && reading) {
+      const max = states[reading.sensor_entity].attributes.temperature_max_prevue;
+      const hot = entries.some((e) => effective(e).weather_entity === weatherId && details(e).chaleur?.journee_chaude);
+      outside.push(this._badge({
+        icon: "mdi:thermometer-chevron-up", entity: weatherId, tone: hot ? "red" : "grey", text: `${Math.round(max)}°`,
+        title: `Maximum prévu aujourd'hui : ${max} °C${hot ? " · journée chaude" : ""}`,
+      }));
+    }
+
+    // --- Luminosité, si un capteur est utilisé
+    if (luxId) {
+      const lux = num(states[luxId]?.state);
+      outside.push(this._badge({
+        icon: "mdi:brightness-6", entity: luxId, tone: lux == null ? "red" : "grey",
+        text: lux == null ? "—" : `${lux.toLocaleString("fr-FR", { notation: "compact", maximumFractionDigits: 1 })} lx`,
+        title: lux == null ? `${this._name(luxId)} : mesure indisponible` : `Luminosité : ${Math.round(lux)} lx`,
+      }));
+    }
+
+    // --- Nombre de groupes par règle active
+    for (const [id, rule] of Object.entries(RULES)) {
+      const names = entries.filter((e) => states[e.sensor_entity]?.state === id).map((e) => e.title);
+      if (names.length) groups.push(this._badge({ icon: rule.icon, text: names.length, tone: rule.tone, title: `${rule.label} : ${names.join(", ")}` }));
+    }
+
+    // --- Volets à surveiller ; un volet présent dans deux groupes n'est compté qu'une fois
+    const covers = entries.flatMap((e) => states[e.sensor_entity]?.attributes.volets || []);
+    for (const a of COVER_ALERTS) {
+      const ids = [...new Set(covers.filter((c) => c.statut === a.status).map((c) => c.entity_id))];
+      if (ids.length) {
+        groups.push(this._badge({
+          icon: a.icon, text: ids.length, tone: COVER_STATUS[a.status].tone,
+          title: `${a.label} : ${ids.map((id) => this._name(id)).join(", ")}`,
+        }));
+      }
+    }
+    return `<div class="glance-row">${outside.join("")}</div><div class="glance-row">${groups.join("")}${this._topStatus()}</div>`;
   }
 
   _topStatus() {
@@ -719,7 +859,7 @@ class CoverManagerPanel extends HTMLElement {
   _renderTopStatus() {
     const root = this.shadowRoot;
     const box = root.getElementById("top-status");
-    if (box) box.innerHTML = this._topStatus();
+    if (box) box.innerHTML = this._glance();
     const scene = root.querySelector(".hr-scene");
     if (scene) scene.outerHTML = this._scene();
   }
@@ -1454,6 +1594,10 @@ class CoverManagerPanel extends HTMLElement {
     root.getElementById("menu")?.addEventListener("click", () =>
       this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true }))
     );
+    root.getElementById("top-status")?.addEventListener("click", (ev) => {
+      const entityId = ev.target.closest("[data-more-info]")?.dataset.moreInfo;
+      if (entityId) this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
+    });
     root.getElementById("sidebar")?.addEventListener("click", () => this._toggleSidebar(!this._settings?.show_in_sidebar));
   }
 
@@ -1572,16 +1716,29 @@ const STYLE = `
   .page { min-height: 100vh; }
 
   /* En-tête illustré */
-  .hdr { position: relative; height: 96px; overflow: hidden; background: var(--cm-sky); container-type: inline-size; }
+  .hdr { position: relative; min-height: 96px; overflow: hidden; background: var(--cm-sky); container-type: inline-size; }
   .hdr .hr-scene { position: absolute; right: 24px; bottom: 10px; opacity: .9; }
   .hdr .ground { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; background: var(--cm-ground); }
-  .hdrc { position: absolute; left: 16px; right: 24px; top: 22px; display: flex; align-items: center; gap: 12px; }
+  .hdrc { position: relative; min-height: 96px; padding: 0 24px 12px 16px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; }
   .hdrc .grow > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hdr-actions { margin-right: min(230px, 30cqw); flex-shrink: 0; }
   .hdrc .menu { display: none; }
   .page.narrow .hdrc .menu { display: inline-flex; }
-  @container (max-width: 760px) { .hdr-actions { margin-right: 0; } .hdr .hr-scene { opacity: .35; } }
-  @container (max-width: 480px) { .hdr-actions .pill { display: none; } .hdr .hr-scene { display: none; } }
+  .glance { display: flex; flex-direction: column; gap: 6px; }
+  .glance-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  .gbadge { gap: 4px; padding: 0 9px 0 6px; border: 0; font-family: inherit; font-variant-numeric: tabular-nums; }
+  .gbadge ha-icon { --mdc-icon-size: 16px; }
+  button.gbadge { cursor: pointer; }
+  button.gbadge:hover { filter: brightness(.95); }
+  button.gbadge:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+  @container (max-width: 940px) { .hdr-actions { margin-right: 0; } .hdr .hr-scene { display: none; } }
+  /* Étroit : les badges passent sous le titre. */
+  @container (max-width: 740px) {
+    .hdrc { flex-wrap: wrap; padding: 16px 16px 20px; }
+    .hdrc .hdr-actions { display: contents; }
+    .glance { order: 1; flex-basis: 100%; }
+    .glance-row { justify-content: flex-start; }
+  }
   .cm-glow { animation: cm-glow 3s ease-in-out infinite; }
   @keyframes cm-glow { 50% { opacity: .6; } }
   .cm-blink { animation: cm-blink 1.6s steps(1) infinite; }
