@@ -20,6 +20,7 @@ from .const import *  # noqa: F403
 from .const import (
     DATA_CENTRAL,
     DATA_DAYLIGHT,
+    DATA_JOURNAL,
     DEFAULTS,
     ADVANCED_KEYS,
     DOMAIN,
@@ -35,6 +36,7 @@ from .daylight import (
     get_observer,
     round_time,
 )
+from .journal import BLOCKED, CLOSING, MANUAL, OPENING
 
 # Un ordre envoyé récemment explique qu'un volet ne soit pas encore à la cible.
 ORDER_GRACE = timedelta(minutes=2)
@@ -80,6 +82,7 @@ class CoordinatorData(TypedDict):
     since: str | None
     details: dict
     covers: list[dict]
+    journal: list[dict]
 
 
 CoverManagerConfigEntry: TypeAlias = ConfigEntry["CoverManagerCoordinator"]
@@ -112,6 +115,8 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._since: dict[str, datetime] = {}  # Début des périodes de condition soutenue.
         self._applied: dict[str, int] = {}  # Dernière cible demandée à chaque volet.
         self._sent: dict[str, datetime] = {}  # Heure du dernier ordre envoyé à chaque volet.
+        # Anomalie déjà inscrite au journal pour chaque volet : (type, position ou cible).
+        self._noted: dict[str, tuple[str, int | None]] = {}
         self._diag: dict = {}  # Détails de la dernière évaluation, pour comprendre la décision.
         self._rule_since: datetime | None = None  # Début de la règle et de la cible actuelles.
         self._sensor_problems: dict[str, str] = {}
@@ -1058,14 +1063,70 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     self.entry.title, rule, target, reason,
                 )
         if rule == RULE_PAUSED:
-            return self._result(target, rule, reason, blocked_by, now)
+            self._noted.clear()
+            data = self._result(target, rule, reason, blocked_by, now)
+            data["journal"] = self._journal()
+            return data
         _LOGGER.debug(
             "%s : décision règle=%s, cible=%s %%, raison=%s, ouvertures=%s",
             self.entry.title, rule, target, reason, blocked_by,
         )
-        if target is not None:
-            await self._apply(target, blocked_by)
-        return self._result(target, rule, reason, blocked_by, now)
+        sent = await self._apply(target, blocked_by) if target is not None else []
+        data = self._result(target, rule, reason, blocked_by, now)
+        self._record(data, sent)
+        data["journal"] = self._journal()
+        return data
+
+    # ---------------------------------------------------------- journal
+    @callback
+    def log_event(self, kind: str, **info) -> None:
+        """Ajoute un événement au journal du groupe."""
+        self.hass.data[DATA_JOURNAL].add(
+            self.entry.entry_id,
+            {"heure": dt_util.now().replace(microsecond=0).isoformat(), "type": kind, **info},
+        )
+
+    def _journal(self) -> list[dict]:
+        return self.hass.data[DATA_JOURNAL].get(self.entry.entry_id)
+
+    def _record(self, data: CoordinatorData, sent: list[dict]) -> None:
+        """Inscrit au journal les ordres envoyés, puis les anomalies nouvelles.
+
+        Une fermeture bloquée ou un volet déplacé à la main n'est inscrit
+        qu'une fois, même si la situation dure.
+        """
+        decision = {"regle": data["rule"], "cible": data["target"], "raison": data["reason"]}
+        for kind in (OPENING, CLOSING):
+            orders = [o for o in sent if o["type"] == kind]
+            if orders:
+                self.log_event(
+                    kind, **decision, volets=[o["entity_id"] for o in orders],
+                    # Cible inconnue auparavant : démarrage, réglage modifié, réapplication…
+                    renvoi=all(o["renvoi"] for o in orders),
+                )
+        blocked = []
+        for cover in data["covers"]:
+            eid, status = cover["entity_id"], cover["statut"]
+            if status == "deplace_manuellement":
+                note = (MANUAL, cover["position"])
+            elif status == "fermeture_bloquee":
+                note = (BLOCKED, data["target"])
+            else:
+                # Un volet en mouvement ou momentanément indisponible ne clôt pas l'anomalie.
+                if status not in ("en_mouvement", "indisponible"):
+                    self._noted.pop(eid, None)
+                continue
+            if self._noted.get(eid) == note:
+                continue
+            self._noted[eid] = note
+            if note[0] == BLOCKED:
+                blocked.append(eid)
+            else:
+                self.log_event(
+                    MANUAL, cible=data["target"], position=cover["position"], volets=[eid]
+                )
+        if blocked:
+            self.log_event(BLOCKED, **decision, volets=blocked, ouvertures=data["blocked_by"])
 
     def _result(
         self, target: int | None, rule: str, reason: str, blocked_by: list[str],
@@ -1090,12 +1151,31 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         "echeance": (since + delay).isoformat(),
                     }
             details["prochains"] = self._announced(now, rule)
+            details["frise"] = self._day_periods(now)
         return {
             "target": target, "rule": rule, "reason": reason, "blocked_by": blocked_by,
             "forecast_max": self._forecast_max,
             "since": self._rule_since.isoformat() if self._rule_since else None,
             "details": details,
             "covers": self._cover_details(target, blocked_by, now),
+        }
+
+    def _day_periods(self, now: datetime) -> dict:
+        """Périodes du jour affichées sur la frise : soleil sur la façade, plage garantie.
+
+        Le soleil est calculé d'après sa course, quel que soit le ciel. Une
+        période qui finit à minuit se termine à « 24:00 ».
+        """
+        def span(start: datetime, end: datetime) -> list[str]:
+            return [
+                f"{start:%H:%M}", f"{end:%H:%M}" if end.date() == start.date() else "24:00"
+            ]
+
+        elevation = self.opts[CONF_COLD_MIN_ELEVATION if self._cold else CONF_MIN_ELEVATION]
+        guaranteed = self._guaranteed(now) if self._cold else None
+        return {
+            "soleil": [span(a, b) for a, b in self._facade_sun(now, elevation)],
+            "garantie": span(*guaranteed) if guaranteed else None,
         }
 
     def _cover_details(
@@ -1147,8 +1227,12 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 item["statut"] = "en_attente"
         return result
 
-    async def _apply(self, target: int, windows_open: list[str]) -> None:
-        """Applique la cible à chaque volet, après les protections de sécurité."""
+    async def _apply(self, target: int, windows_open: list[str]) -> list[dict]:
+        """Applique la cible à chaque volet, après les protections de sécurité.
+
+        Retourne les ordres envoyés, pour le journal.
+        """
+        orders: list[dict] = []
         # On n'envoie un ordre que si la cible change : un déplacement manuel
         # reste donc respecté jusqu'au prochain changement de règle.
         for eid in self.covers:
@@ -1209,4 +1293,12 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 _LOGGER.info("%s : ouverture demandée", eid)
             else:
                 _LOGGER.warning("%s ne gère pas la position : %s %% ignoré", eid, target)
+                self._applied[eid] = target
+                continue
+            orders.append({
+                "entity_id": eid,
+                "type": OPENING if target > current or target == 100 else CLOSING,
+                "renvoi": eid not in self._applied,
+            })
             self._applied[eid] = target
+        return orders

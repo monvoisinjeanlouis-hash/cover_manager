@@ -25,7 +25,7 @@ type: custom:cover-manager-card
 
 - la règle active et la position cible, avec la raison de la décision ;
 - l'ouverture moyenne réelle des volets, avec un repère pour la cible lorsqu'elle diffère ;
-- la plage d'ouverture du jour sur 24 heures, avec l'heure actuelle ; une icône signale une heure ajustée au lever ou au coucher du soleil ;
+- la frise du jour sur 24 heures : plage d'ouverture, heure actuelle, soleil sur la façade et plage d'ouverture garantie en mode froid ; un point plein marque un ordre envoyé, un point creux un mouvement prévu. Une icône signale une heure ajustée au lever ou au coucher du soleil ;
 - le **prochain changement** possible depuis l'état actuel : la prochaine ouverture si les volets sont fermés pour la nuit, la prochaine fermeture sinon, aujourd'hui ou demain (horaires du week-end compris). Une nuit tombée en soirée annonce l'ouverture du lendemain. Avec un capteur de luminosité, l'heure est [estimée d'après les jours précédents](horaires-jour-nuit.md#heures-estimées) (*vers 17:20*) ; survolez-la pour la fourchette ;
 - un passage jour / nuit en cours de confirmation, une journée chaude ou le mode froid (avec la température actuelle), et les ouvertures qui bloquent une fermeture ;
 - un bouton pour mettre l'automatisme en pause ou le réactiver.
@@ -41,7 +41,7 @@ Cliquer sur un groupe ouvre le détail de son capteur **Règle active**.
 | `title` | Titre du bandeau ; vide pour le masquer | `Volets` |
 | `entities` | Capteurs **Règle active** des groupes à afficher, dans cet ordre | tous les groupes, par ordre alphabétique |
 | `illustration` | Bandeau illustré | `true` |
-| `show_timeline` | Plage horaire du jour | `true` |
+| `show_timeline` | Frise de la journée | `true` |
 | `show_next` | Prochain changement | `true` |
 | `show_covers` | Position et situation de chaque volet | `false` |
 

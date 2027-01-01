@@ -25,9 +25,10 @@ Son état est la règle active : `paused`, `waiting`, `night`, `day`, `heat`, `c
 | `regle_depuis` | Date et heure du dernier changement de règle ou de cible. |
 | `details` | Facteurs de la décision, vide en pause (voir ci-dessous). |
 | `prochains_changements` | Prochains mouvements possibles depuis l'état actuel, dans l'ordre : l'ouverture si les volets sont fermés pour la nuit, sinon la fermeture du soir et le mouvement dû au soleil ou au mode froid, chacun avec `type` (`ouverture` ou `fermeture`), `heure`, `cible`, `soleil` (heure ajustée au lever ou au coucher) et `selon_luminosite` (la luminosité décide) et `statut` : `horaire` (fixée par la plage), `confirme` (seuil franchi, délai en cours), `estime` (d'après les jours précédents), `calcule` (d'après la course du soleil), `retard` (estimation dépassée sans que le seuil soit franchi : `heure` n'est alors qu'une borne, et `inhabituel` indique si toute la fourchette est dépassée) ou `borne` (aucune estimation possible). Une estimation donne aussi `jours_observes` (`0` : d'après le lever ou le coucher du soleil), `au_plus_tot` et `au_plus_tard`. En journée chaude ou froide, `motif` précise la cause : `chaleur`, `fin_chaleur`, `soleil_froid`, `fin_soleil`, `plage_garantie` ou `fin_plage_garantie` ; `sauf_soleil` et `si_froid` signalent une condition ; vide en pause et en attente de confirmation au démarrage. |
+| `journal` | Derniers événements du groupe, du plus récent au plus ancien (40 au plus), chacun avec `heure` et `type` : `ouverture` ou `fermeture` (ordre envoyé, avec `regle`, `cible`, `raison`, `volets` et `renvoi`), `manuel` (`volets`, `position`, `cible`), `bloque` (`volets`, `ouvertures`), `pause` ou `reprise`. |
 | `volets` | Pour chaque volet : `entity_id`, `position`, dernière cible mémorisée (`cible_memorisee`) et `statut` : `a_la_cible`, `ordre_envoye`, `en_mouvement`, `deplace_manuellement`, `fermeture_bloquee`, `indisponible`, `sans_ordre`, `position_non_geree`, `non_verifiable` ou `en_attente`. |
 
-Les attributs `regle_depuis`, `details`, `volets` et `prochains_changements` servent au diagnostic en direct et ne sont pas enregistrés dans l'historique.
+Les attributs `regle_depuis`, `details`, `volets`, `prochains_changements` et `journal` servent au diagnostic en direct et ne sont pas enregistrés dans l'historique.
 
 ### Contenu de `details`
 
@@ -41,6 +42,7 @@ Les attributs `regle_depuis`, `details`, `volets` et `prochains_changements` ser
 | `prevision` | `entite`, `max_prevu` et `probleme` (cause d'une prévision indisponible). |
 | `froid` | `active`, `journee_froide`, `temperature`, `source` (`sonde` ou `meteo`), `sonde`, `seuil`, `seuil_sortie`, `changement_temperature` (fin de confirmation en cours), `maintien_soir` ; en mode froid de jour, aussi `meteo`, `ciel_degage`, position du soleil, `soleil_mesure`, `facade_ensoleillee`, `plage_ouverte`, `dans_plage_ouverte` et `changement_prevu` (changement d'ensoleillement en cours). |
 | `prochains` | Identique à `prochains_changements`. |
+| `frise` | Périodes du jour : `soleil` (soleil sur la façade, liste de `[début, fin]`) et `garantie` (plage d'ouverture garantie en mode froid, ou `null`). |
 
 ## Exemples d'automatisation
 

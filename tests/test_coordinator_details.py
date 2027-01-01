@@ -59,9 +59,13 @@ class DetailsTests(unittest.IsolatedAsyncioTestCase):
         self.coordinator._move = CoverManagerCoordinator._move
         self.coordinator._facade_sun = lambda day, elevation: []
         self.coordinator._schedule_light_learning = lambda now: None
+        self.coordinator._noted = {}
+        self.events = []
+        self.coordinator.log_event = lambda kind, **info: self.events.append({"type": kind, **info})
+        self.coordinator._journal = lambda: list(self.events)
         for name in (
             "_float", "_sustained", "_evaluate", "_apply", "_async_refresh_forecast",
-            "_forecast_problem", "_result", "_cover_details", "_sun_time", "_window", "_upcoming", "_light_change", "_announced", "_guaranteed", "_cold_openings", "_cold_mornings", "_sun_on_facade", "_evaluate_cold", "_cold_open", "_current_temperature", "_update_cold", "_after_cold_close",
+            "_forecast_problem", "_result", "_record", "_day_periods", "_cover_details", "_sun_time", "_window", "_upcoming", "_light_change", "_announced", "_guaranteed", "_cold_openings", "_cold_mornings", "_sun_on_facade", "_evaluate_cold", "_cold_open", "_current_temperature", "_update_cold", "_after_cold_close",
         ):
             method = getattr(CoverManagerCoordinator, name)
             setattr(self.coordinator, name, method.__get__(self.coordinator))

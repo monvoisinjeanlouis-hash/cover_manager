@@ -13,11 +13,13 @@ from .const import (
     CONF_HEAT_ENABLED,
     CONF_INHERIT_HEAT,
     DATA_CENTRAL,
+    DATA_JOURNAL,
     DEFAULTS,
     DOMAIN,
 )
 from .coordinator import CoverManagerConfigEntry, CoverManagerCoordinator
 from .daylight import async_setup_daylight
+from .journal import async_setup_journal
 from .panel import async_ensure_panel, async_setup_panel, async_unregister_panel
 
 PLATFORMS: list[Platform] = [Platform.SWITCH, Platform.SENSOR]
@@ -30,6 +32,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     # Fichiers statiques et API WebSocket du panneau : une seule fois par démarrage.
     await async_setup_panel(hass)
     await async_setup_daylight(hass)
+    await async_setup_journal(hass)
     return True
 
 
@@ -57,13 +60,21 @@ async def async_setup_entry(
 ) -> bool:
     # Le coordinateur centralise l'évaluation des règles et les appels aux volets.
     coordinator = CoverManagerCoordinator(hass, entry)
-    await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
+    # Les interrupteurs d'abord : ils restaurent l'état de pause. La première
+    # évaluation enverrait sinon des ordres aux volets d'un groupe en pause.
+    await hass.config_entries.async_forward_entry_setups(entry, [Platform.SWITCH])
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    except Exception:
+        # Home Assistant réessaiera : les interrupteurs ne doivent pas être déjà chargés.
+        await hass.config_entries.async_unload_platforms(entry, [Platform.SWITCH])
+        raise
     coordinator.async_start_listeners()
     entry.async_on_unload(coordinator.async_stop_listeners)
 
     entry.async_on_unload(entry.add_update_listener(_async_reload))
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
     await async_ensure_panel(hass)
     _LOGGER.info("%s : intégration démarrée", entry.title)
     return True
@@ -90,6 +101,8 @@ async def async_unload_entry(
 async def async_remove_entry(
     hass: HomeAssistant, entry: CoverManagerConfigEntry
 ) -> None:
+    if (journal := hass.data.get(DATA_JOURNAL)) is not None:
+        journal.remove(entry.entry_id)
     remaining = [
         e for e in hass.config_entries.async_entries(DOMAIN)
         if e.entry_id != entry.entry_id

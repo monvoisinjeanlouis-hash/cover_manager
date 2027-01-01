@@ -11,6 +11,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import CONF_COLD_ENABLED, CONF_HEAT_ENABLED, DEFAULTS, DOMAIN, PANEL_URL
 from .coordinator import CoverManagerConfigEntry, CoverManagerCoordinator
+from .journal import PAUSED, RESUMED
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -57,6 +58,7 @@ class CoverManagerSwitch(RestoreEntity, SwitchEntity):
         return self._coordinator.enabled
 
     async def async_added_to_hass(self) -> None:
+        # Sans demander d'évaluation : la première a lieu juste après (async_setup_entry).
         if (last := await self.async_get_last_state()) is not None:
             self._coordinator.enabled = last.state != "off"
             _LOGGER.info(
@@ -64,7 +66,6 @@ class CoverManagerSwitch(RestoreEntity, SwitchEntity):
                 self._coordinator.entry.title,
                 "actif" if self._coordinator.enabled else "en pause",
             )
-            await self._coordinator.async_request_refresh()
 
     async def _set(self, value: bool) -> None:
         # Réinitialiser les cibles permet de reprendre immédiatement après une pause.
@@ -73,6 +74,7 @@ class CoverManagerSwitch(RestoreEntity, SwitchEntity):
                 "%s : automatisme %s", self._coordinator.entry.title,
                 "activé" if value else "mis en pause",
             )
+            self._coordinator.log_event(RESUMED if value else PAUSED)
         self._coordinator.enabled = value
         self._coordinator.reset_applied()  # resynchronise à la réactivation
         self.async_write_ha_state()

@@ -105,6 +105,8 @@ CENTRAL_KEYS = INHERITABLE_KEYS | ADVANCED_KEYS
 DATA_CENTRAL = "cover_manager_central"
 # Passages jour / nuit appris, partagés par les groupes (voir daylight.py).
 DATA_DAYLIGHT = "cover_manager_daylight"
+# Journal des mouvements de chaque groupe (voir journal.py).
+DATA_JOURNAL = "cover_manager_journal"
 
 DEFAULTS = {
     CONF_OPEN_TIME: "08:00:00",

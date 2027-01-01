@@ -361,6 +361,24 @@ function describeChange(e, luminosite, at) {
   return { label: move ? move.label(e) : up ? "Ouverture" : "Fermeture", when, hint: hints.join(", ") };
 }
 
+// Événements du journal : icône et ton. Ouvertures et fermetures sont des ordres envoyés.
+const EVENTS = {
+  ouverture: { icon: "mdi:arrow-up-bold", tone: "amber" },
+  fermeture: { icon: "mdi:arrow-down-bold", tone: "indigo" },
+  manuel: { icon: "mdi:hand-back-right-outline", tone: "grey" },
+  bloque: { icon: "mdi:window-open-variant", tone: "red" },
+  pause: { icon: "mdi:pause", tone: "grey" },
+  reprise: { icon: "mdi:play", tone: "green" },
+};
+// Nombre d'événements affichés avant « Tout afficher ».
+const JOURNAL_SHORT = 6;
+
+// « 17:20 » → minutes depuis minuit.
+const minutesOf = (text) => {
+  const [h, m] = String(text || "").split(":").map(Number);
+  return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
+};
+
 class CoverManagerPanel extends HTMLElement {
   constructor() {
     super();
@@ -383,6 +401,8 @@ class CoverManagerPanel extends HTMLElement {
     this._glanceWatched = [];
     // Section des réglages avancés dépliée (repliée par défaut).
     this._advancedOpen = false;
+    // Journal déplié : tous les événements conservés.
+    this._journalAll = false;
     // Sections repliables repliées, par titre ; mémorisées dans le navigateur.
     try {
       this._foldedSections = new Set(JSON.parse(localStorage.getItem(FOLD_STORAGE) || "[]"));
@@ -1227,7 +1247,8 @@ class CoverManagerPanel extends HTMLElement {
     // La zone d'ajout reste hors de #status, redessiné à chaque changement d'état,
     // pour ne pas fermer le menu déroulant pendant qu'on choisit.
     const status = entry.state === "loaded"
-      ? `<section class="card pad"><div id="status" class="contents"></div>${this._coverAdder(COVERS_FIELD)}</section>`
+      ? `<section class="card pad"><div id="status" class="contents"></div>${this._coverAdder(COVERS_FIELD)}</section>
+        <section class="card pad" id="journal"></section>`
       : `<div class="note red"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span class="grow">Ce groupe n'est pas chargé
           (état : ${esc(entry.state)}). Corrigez sa configuration ci-dessous ou consultez les journaux de Home Assistant.</span></div>`;
     const left = `
@@ -1429,6 +1450,7 @@ class CoverManagerPanel extends HTMLElement {
       </div>
       ${blocked.length ? `<div class="note red"><ha-icon icon="mdi:window-open-variant"></ha-icon>
         <span class="grow">Fermeture bloquée par : ${blocked.map((id) => esc(this._name(id))).join(", ")}</span></div>` : ""}
+      ${this._dayline(sensor?.attributes)}
       ${this._why(sensor?.attributes.details || {}, entry.effective || entry.options)}
       <h2>Volets <span class="count">${covers.length}</span></h2>
       <div class="tiles">
@@ -1456,6 +1478,119 @@ class CoverManagerPanel extends HTMLElement {
     box.querySelector("#enabled")?.addEventListener("change", (ev) => this._toggleEnabled(ev.target.checked));
     box.querySelector("#reapply")?.addEventListener("click", () => this._reapply());
     this._bindRemove(box);
+    this._renderJournal(sensor?.attributes.journal || []);
+  }
+
+  // Frise de la journée, de 0 h à 24 h : une ligne par facteur, puis les
+  // mouvements passés (journal) et prévus, avec l'heure actuelle en travers.
+  _dayline(attributes) {
+    const { details: d, journal, prochains_changements: changes } = attributes || {};
+    const p = d?.plage_horaire;
+    if (!p || !d.frise) return "";
+    const pct = (m) => ((m / 1440) * 100).toFixed(2);
+    const now = new Date();
+    const minutes = (date) => date.getHours() * 60 + date.getMinutes();
+    const today = (iso) => new Date(iso).toDateString() === now.toDateString();
+    const bar = ([from, to], cls) => {
+      const a = minutesOf(from), b = minutesOf(to);
+      if (a == null || b == null || b <= a) return "";
+      const text = `${from}–${to}`;
+      // Une période courte affiche ses heures à côté, du côté où il y a la place.
+      // Une longue les affiche dedans, du côté opposé à l'heure actuelle.
+      const side = b - a >= 200 ? (minutes(now) < (a + b) / 2 ? "right" : "left") : b < 1140 ? "after" : "before";
+      return `<i class="${cls}" style="left:${pct(a)}%;width:${pct(b - a)}%" title="${esc(text)}"><span class="${side}">${esc(text)}</span></i>`;
+    };
+    const lane = (label, content, cls = "") =>
+      `<div class="dl-label">${esc(label)}</div><div class="dl-lane ${cls}">${content}</div>`;
+
+    const past = (journal || []).filter((e) => (e.type === "ouverture" || e.type === "fermeture") && today(e.heure))
+      .map((e) => ({ type: e.type, at: new Date(e.heure), done: true,
+        title: `${this._time(e.heure)} : ${this._eventTitle(e)} (${e.raison})` }));
+    // « retard » : l'heure n'est qu'une borne, rien à placer sur la frise.
+    const next = (changes || []).filter((e) => e.statut !== "retard" && today(e.heure) && new Date(e.heure) > now)
+      .map((e) => {
+        const { label, when, hint } = describeChange(e, d.luminosite, (x) => this._dayTime(x));
+        return { type: e.type, at: new Date(e.heure), title: `Prévu : ${label} ${when}${hint ? ` (${hint})` : ""}` };
+      });
+    const marks = [...past.reverse(), ...next].map((m) => {
+      const { icon, tone } = EVENTS[m.type];
+      const [fg, bg] = this._tone(tone);
+      return `<span class="dl-mark ${m.done ? "" : "planned"}" role="img" aria-label="${esc(m.title)}" title="${esc(m.title)}"
+        style="left:${pct(minutes(m.at))}%;--fg:${fg};--bg:${bg}"><ha-icon icon="${icon}"></ha-icon></span>`;
+    }).join("");
+    const sun = d.frise.soleil || [];
+    const hours = [0, 6, 12, 18, 24];
+    return `<div class="dayline">
+      <h2>Journée</h2>
+      <div class="dl-grid">
+        ${lane("Plage horaire", bar([p.ouverture, p.fermeture], "day") || `<span class="dl-none">Fermés toute la journée</span>`, "night")}
+        ${lane("Soleil sur la façade", sun.map((s) => bar(s, "sun")).join("") || `<span class="dl-none">Pas de soleil aujourd'hui</span>`)}
+        ${d.frise.garantie ? lane("Ouverture garantie", bar(d.frise.garantie, "open")) : ""}
+        ${lane("Mouvements", marks || `<span class="dl-none">Aucun aujourd'hui</span>`, "moves")}
+        <div class="dl-label"></div>
+        <div class="dl-hours">${hours.map((h) => `<span style="left:${pct(h * 60)}%">${h} h</span>`).join("")}</div>
+        <div class="dl-over"><b style="left:${pct(minutes(now))}%" title="Maintenant, ${esc(this._time(now))}"></b></div>
+      </div>
+      <div class="sub small">Mouvements : pastille pleine, ordre envoyé ; en pointillés, mouvement prévu.
+        Le soleil est calculé d'après sa course, sans tenir compte des nuages.</div>
+    </div>`;
+  }
+
+  // ------------------------------------------------------------- journal
+  _eventTitle(e) {
+    if (e.type === "pause") return "Automatisme mis en pause";
+    if (e.type === "reprise") return "Automatisme réactivé";
+    if (e.type === "manuel") return `Déplacé à la main${e.position != null ? ` à ${e.position} %` : ""}`;
+    if (e.type === "bloque") return "Fermeture bloquée";
+    const partial = e.cible > 0 && e.cible < 100 ? ` à ${e.cible} %` : "";
+    return `${e.type === "ouverture" ? "Ouverture" : "Fermeture"}${partial}`;
+  }
+
+  _renderJournal(events) {
+    const box = this.shadowRoot.getElementById("journal");
+    if (!box) return;
+    const shown = this._journalAll ? events : events.slice(0, JOURNAL_SHORT);
+    const day = (iso) => {
+      const date = new Date(iso);
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      if (date.toDateString() === new Date().toDateString()) return "Aujourd'hui";
+      if (date.toDateString() === yesterday.toDateString()) return "Hier";
+      return date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+    };
+    const total = (this._entry?.options.covers || []).length;
+    let current = null;
+    const rows = shown.map((e) => {
+      const { icon, tone } = EVENTS[e.type] || { icon: "mdi:help-circle-outline", tone: "grey" };
+      const names = (e.volets || []).map((id) => this._name(id));
+      const who = names.length > 1 && names.length === total ? "Tous les volets" : names.join(", ");
+      const why = e.type === "bloque" ? `par ${(e.ouvertures || []).map((id) => this._name(id)).join(", ")}`
+        : e.type === "manuel" ? (e.cible != null ? `cible ${e.cible} %` : "")
+        : [RULES[e.regle]?.label, e.raison].filter(Boolean).join(" : ");
+      const head = day(e.heure);
+      const title = head === current ? "" : `<li class="jday">${esc(head)}</li>`;
+      current = head;
+      const clock = new Date(e.heure).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+      return `${title}<li class="jrow"><time datetime="${esc(e.heure)}">${esc(clock)}</time>
+        ${this._icon(icon, tone, 28)}
+        <div class="grow"><div><strong>${esc(this._eventTitle(e))}</strong>${who ? ` · ${esc(who)}` : ""}</div>
+          ${why ? `<div class="sub small">${esc(why)}</div>` : ""}
+          ${e.renvoi ? `<div class="sub small">Cible renvoyée : démarrage, réglage modifié, reprise ou réapplication</div>` : ""}
+        </div></li>`;
+    }).join("");
+    box.innerHTML = `
+      <div class="card-head">${this._icon("mdi:history", "blue", 36)}
+        <div class="grow"><div class="ttl">Journal</div>
+          <div class="sub small">Derniers mouvements du groupe et leur raison</div></div></div>
+      ${events.length ? `<ul class="journal">${rows}</ul>`
+        : `<div class="sub">Aucun mouvement enregistré pour l'instant.</div>`}
+      ${events.length > JOURNAL_SHORT ? `<div><button type="button" class="link" id="journal-all" aria-expanded="${this._journalAll}">
+        ${this._journalAll ? "Réduire" : `Tout afficher (${events.length})`}</button></div>` : ""}`;
+    box.querySelector("#journal-all")?.addEventListener("click", () => {
+      this._journalAll = !this._journalAll;
+      this._renderJournal(events);
+      box.querySelector("#journal-all")?.focus();
+    });
   }
 
   // Heure locale lisible ; la date n'est ajoutée que si ce n'est pas aujourd'hui.
@@ -1930,6 +2065,44 @@ const STYLE = `
   .status-text { min-width: 200px; }
   .swl { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
   .why { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+  /* Frise de la journée */
+  .dayline { display: grid; gap: 8px; }
+  .dl-grid { position: relative; display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 6px 12px; align-items: center; padding-right: 12px; }
+  .dl-label { font-size: 12px; font-weight: 600; color: var(--secondary-text-color); }
+  .dl-lane { position: relative; height: 20px; border-radius: 6px; background: var(--cm-tile); font-size: 11px; line-height: 20px; }
+  .dl-lane.night { background: color-mix(in srgb, #6366F1 16%, transparent); }
+  .dl-lane.moves { height: 26px; background: none; }
+  .dl-lane i { position: absolute; top: 0; bottom: 0; border-radius: 6px; font-style: normal; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .dl-lane i.day { background: color-mix(in srgb, #F59E0B 38%, transparent); }
+  .dl-lane i.sun { background: color-mix(in srgb, #F97316 42%, transparent); }
+  .dl-lane i.open { background: color-mix(in srgb, #22C55E 36%, transparent); }
+  .dl-lane i .left { position: absolute; left: 8px; }
+  .dl-lane i .right { position: absolute; right: 8px; }
+  .dl-lane i .after { position: absolute; left: calc(100% + 6px); }
+  .dl-lane i .before { position: absolute; right: calc(100% + 6px); }
+  .dl-none { padding-left: 8px; color: var(--secondary-text-color); }
+  .dl-mark { position: absolute; top: 1px; z-index: 1; width: 24px; height: 24px; margin-left: -12px; box-sizing: border-box; border-radius: 50%; display: grid; place-items: center; background: var(--bg); color: var(--fg); border: 1px solid var(--fg); }
+  .dl-mark.planned { background: var(--ha-card-background, var(--card-background-color)); border-style: dashed; }
+  .dl-mark ha-icon { --mdc-icon-size: 14px; }
+  .dl-hours { position: relative; height: 14px; font-size: 11px; line-height: 14px; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
+  .dl-hours span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+  .dl-over { position: absolute; top: 0; bottom: 18px; left: 152px; right: 12px; pointer-events: none; }
+  .dl-over b { position: absolute; top: -2px; bottom: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--primary-text-color); }
+  @media (max-width: 600px) {
+    .dl-grid { grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 0 12px; }
+    .dl-over { left: 12px; }
+  }
+
+  /* Journal */
+  .journal { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .jday { font-size: 12px; font-weight: 700; color: var(--secondary-text-color); }
+  .jday::first-letter { text-transform: uppercase; }
+  .jday:not(:first-child) { margin-top: 6px; }
+  .jrow { display: flex; gap: 12px; align-items: flex-start; font-size: 14px; line-height: 20px; }
+  .jrow time { flex: none; width: 40px; line-height: 28px; font-size: 13px; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
+  .jrow .ico ha-icon { --mdc-icon-size: 16px; }
+  .jrow .grow { padding-top: 4px; }
+
   .fact { padding: 12px; border-radius: 10px; background: var(--cm-tile); display: flex; flex-direction: column; gap: 2px; }
   .fact.dim { opacity: .7; }
   .fact.hot { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cm-red) 50%, transparent); }

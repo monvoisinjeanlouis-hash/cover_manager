@@ -33,7 +33,7 @@ class RuleSensor(CoordinatorEntity[CoverManagerCoordinator], SensorEntity):
     ]
     # Détails de diagnostic : utiles en direct, inutiles dans l'historique.
     _unrecorded_attributes = frozenset(
-        {"regle_depuis", "details", "volets", "prochains_changements"}
+        {"regle_depuis", "details", "volets", "prochains_changements", "journal"}
     )
 
     def __init__(
@@ -66,4 +66,6 @@ class RuleSensor(CoordinatorEntity[CoverManagerCoordinator], SensorEntity):
             "details": d.get("details") or {},
             "volets": d.get("covers") or [],
             "prochains_changements": (d.get("details") or {}).get("prochains") or [],
+            # Derniers mouvements, du plus récent au plus ancien.
+            "journal": d.get("journal") or [],
         }

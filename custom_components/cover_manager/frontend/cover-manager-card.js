@@ -44,7 +44,7 @@ const LABELS = {
   title: "Titre",
   entities: "Groupes (capteurs « Règle active »)",
   illustration: "Illustration",
-  show_timeline: "Plage horaire du jour",
+  show_timeline: "Frise de la journée",
   show_next: "Prochain changement",
   show_covers: "Détail des volets",
 };
@@ -371,7 +371,7 @@ class CoverManagerCard extends HTMLElement {
         ${toggle}
       </div>
       ${paused ? "" : this._position(avg, target)}
-      ${!paused && this._config.show_timeline ? this._timeline(a.details?.plage_horaire, now) : ""}
+      ${!paused && this._config.show_timeline ? this._timeline(a, now) : ""}
       ${this._chips(a, now, paused)}
       ${this._config.show_covers ? this._covers(covers) : ""}
     </div>`;
@@ -392,8 +392,12 @@ class CoverManagerCard extends HTMLElement {
     </div>`;
   }
 
-  /** Journée sur 24 h : plage d'ouverture colorée et repère de l'heure actuelle. */
-  _timeline(plage, now) {
+  /**
+   * Journée sur 24 h : plage d'ouverture, soleil sur la façade et plage garantie,
+   * mouvements passés (pleins) et prévus (creux), repère de l'heure actuelle.
+   */
+  _timeline(a, now) {
+    const { plage_horaire: plage, frise, luminosite } = a.details || {};
     const open = minutesOf(plage?.ouverture);
     const close = minutesOf(plage?.fermeture);
     if (open == null || close == null) return "";
@@ -402,16 +406,43 @@ class CoverManagerCard extends HTMLElement {
     const lbl = (m) => Math.min(92, Math.max(8, (m / 1440) * 100)).toFixed(2);
     const cur = now.getHours() * 60 + now.getMinutes();
     const valid = close > open;
+    const strip = (spans, cls) => spans.map(([from, to]) => {
+      const start = minutesOf(from);
+      return `<i class="${cls}" style="left:${pct(start)}%;width:${pct(minutesOf(to) - start)}%"></i>`;
+    }).join("");
+    const sun = frise?.soleil || [];
+    const held = frise?.garantie ? [frise.garantie] : [];
+    const today = (e) => new Date(e.heure).toDateString() === now.toDateString();
+    const mark = (e, title, cls) => {
+      const d = new Date(e.heure);
+      return `<span class="tl-mark ${cls}" style="left:${pct(d.getHours() * 60 + d.getMinutes())}%;--k:${e.type === "ouverture" ? RULES.day.color : RULES.night.color}"
+        role="img" aria-label="${esc(title)}" title="${esc(title)}"></span>`;
+    };
+    const marks = [
+      ...(a.journal || []).filter((e) => (e.type === "ouverture" || e.type === "fermeture") && today(e))
+        .map((e) => mark(e, `${hhmm(new Date(e.heure))} : ${e.type} à ${e.cible} %, ${e.raison}`, "done")),
+      // « retard » : l'heure n'est qu'une borne, rien à placer sur la frise.
+      ...(a.prochains_changements || []).filter((e) => e.statut !== "retard" && today(e) && new Date(e.heure) > now)
+        .map((e) => {
+          const { label, when } = describeChange(e, luminosite, (d) => dayTime(d, now));
+          return mark(e, `Prévu : ${label.toLowerCase()} ${when}`, "");
+        }),
+    ].join("");
+    const key = (cls, text, spans) => (spans.length
+      ? `<span><i class="${cls}"></i>${esc(text)} ${spans.map((s) => esc(s.join("–"))).join(", ")}</span>` : "");
     return `<div class="tl" aria-label="Plage d'ouverture ${esc(plage.ouverture)}–${esc(plage.fermeture)}">
       <div class="tl-bar">
         ${valid ? `<i class="tl-day" style="left:${pct(open)}%;width:${pct(close - open)}%"></i>` : ""}
+        ${marks}
         <b class="tl-now" style="left:${pct(cur)}%"></b>
       </div>
+      ${sun.length || held.length ? `<div class="tl-strips">${strip(sun, "k-sun")}${strip(held, "k-open")}</div>` : ""}
       <div class="tl-lbl">
         ${valid ? `<span style="left:${lbl(open)}%">${plage.ouverture_soleil ? '<ha-icon icon="mdi:weather-sunset-up"></ha-icon>' : ""}${esc(plage.ouverture)}</span>
         <span style="left:${lbl(close)}%">${plage.fermeture_soleil ? '<ha-icon icon="mdi:weather-sunset-down"></ha-icon>' : ""}${esc(plage.fermeture)}</span>`
           : "<span class=\"none\">Fermés toute la journée</span>"}
       </div>
+      ${sun.length || held.length ? `<div class="tl-key">${key("k-sun", "Soleil sur la façade", sun)}${key("k-open", "Ouverture garantie", held)}</div>` : ""}
     </div>`;
   }
 
@@ -586,6 +617,14 @@ const STYLES = `
   .tl-bar { position: relative; height: 10px; border-radius: 5px; background: color-mix(in srgb, #5c7cfa 16%, transparent); }
   .tl-day { position: absolute; top: 0; bottom: 0; border-radius: 5px; background: linear-gradient(90deg, color-mix(in srgb, #f59f00 55%, transparent), color-mix(in srgb, #f59f00 35%, transparent)); }
   .tl-now { position: absolute; top: -3px; width: 4px; height: 16px; margin-left: -2px; border-radius: 2px; background: var(--primary-text-color, #212121); box-shadow: 0 0 0 2px var(--tile); }
+  .tl-mark { position: absolute; top: 1px; width: 8px; height: 8px; margin-left: -4px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--k); background: var(--card-background-color, #fff); }
+  .tl-mark.done { background: var(--k); }
+  .tl-strips { position: relative; height: 7px; margin-top: 3px; }
+  .tl-strips i { position: absolute; height: 3px; border-radius: 2px; }
+  .tl-strips .k-open { top: 4px; }
+  .k-sun { background: #f76707; } .k-open { background: #37b24d; }
+  .tl-key { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 3px; font-size: 11px; line-height: 16px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tl-key i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: 3px; }
   .tl-lbl { position: relative; height: 16px; margin-top: 3px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .tl-lbl span { position: absolute; transform: translateX(-50%); display: inline-flex; gap: 2px; align-items: center; white-space: nowrap; }
   .tl-lbl span.none { position: static; transform: none; }

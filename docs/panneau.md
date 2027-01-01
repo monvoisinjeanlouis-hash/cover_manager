@@ -31,6 +31,21 @@ L'onglet d'un groupe commence par son état en direct :
 - le bouton **Réappliquer**, qui oublie les cibles mémorisées et renvoie la cible courante à tous les volets, y compris ceux déplacés à la main ;
 - un bandeau rouge si une porte ou une fenêtre ouverte [bloque une fermeture](ouvertures.md).
 
+### La frise de la journée
+
+![Frise de la journée](screenshots/statut-froid-soleil.png)
+
+De 0 h à 24 h, avec un trait à l'heure actuelle :
+
+| Ligne | Ce qu'elle montre |
+| --- | --- |
+| **Plage horaire** | Heures effectives d'ouverture et de fermeture du jour. |
+| **Soleil sur la façade** | Périodes où le soleil est dans l'axe de la façade et assez haut, d'après sa course et sans tenir compte des nuages. L'élévation minimale est celle des journées froides en mode froid, sinon celle des journées chaudes. |
+| **Ouverture garantie** | Plage garantie du mode froid, seulement lorsqu'il est actif. |
+| **Mouvements** | Pastille pleine : ordre envoyé aujourd'hui. Pastille en pointillés : mouvement prévu. Survolez-la pour l'heure et la raison. |
+
+La frise n'est pas affichée en pause.
+
 ### Les trois tuiles de décision
 
 | Tuile | Ce qu'elle indique |
@@ -65,6 +80,21 @@ Chaque volet du groupe affiche sa position et sa situation par rapport à la cib
 | En attente | La cible sera envoyée à la prochaine évaluation. |
 
 Sous la liste, un sélecteur permet d'ajouter un volet au groupe ; la croix d'un volet le retire. Un volet déjà piloté par un autre groupe est signalé.
+
+### Journal
+
+Sous l'état du groupe, le journal répond à « pourquoi ce volet a-t-il bougé ? ».
+
+![Journal du groupe](screenshots/journal.png)
+
+| Événement | Quand il est inscrit |
+| --- | --- |
+| **Ouverture**, **Fermeture** | Un ordre est envoyé, avec la règle et sa raison. *Cible renvoyée* signale un ordre dû à un démarrage, un réglage modifié, une reprise ou **Réappliquer**. |
+| **Déplacé à la main** | Un volet n'est plus à la position demandée. Un volet qui s'arrête à quelques pour cent de la cible, ou qui n'exécute pas l'ordre, est aussi signalé ainsi. |
+| **Fermeture bloquée** | Une porte ou une fenêtre ouverte empêche la fermeture. |
+| **Automatisme mis en pause**, **réactivé** | L'interrupteur du groupe a changé. |
+
+Les 40 derniers événements de chaque groupe sont conservés, même après un redémarrage. En pause, les mouvements des volets ne sont pas suivis.
 
 ## Modifier un groupe
 

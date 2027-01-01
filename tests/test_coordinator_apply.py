@@ -173,6 +173,8 @@ class EvaluationLogTests(unittest.IsolatedAsyncioTestCase):
             _apply=AsyncMock(),
             _async_refresh_forecast=AsyncMock(),
             _schedule_light_learning=Mock(),
+            _record=Mock(),
+            _journal=Mock(return_value=[]),
             _forecast_max=None,
             _rule_since=None,
             _result=Mock(side_effect=lambda target, rule, *_: {"target": target, "rule": rule}),
