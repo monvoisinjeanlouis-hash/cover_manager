@@ -157,10 +157,12 @@ class UpcomingEstimateTests(ParisCase):
         self.coordinator = SimpleNamespace(
             opts={**DEFAULTS, CONF_LUX_SENSOR: "sensor.lux", "lux_delay": 5,
                   "open_time": "08:00:00", "close_time": "22:00:00"},
-            entry=SimpleNamespace(title="Salon"), hass=SimpleNamespace(data={}),
+            entry=SimpleNamespace(title="Salon"), hass=SimpleNamespace(
+                data={}, config=SimpleNamespace(latitude=48.85, longitude=2.35, elevation=35),
+            ),
             _day=False, _cold=False, _since={},
         )
-        for name in ("_window", "_upcoming", "_light_change", "_night_fallen", "_light_key", "_light_estimate"):
+        for name in ("_sun_time", "_window", "_upcoming", "_light_change", "_night_fallen", "_light_key", "_light_estimate"):
             setattr(self.coordinator, name,
                     getattr(CoverManagerCoordinator, name).__get__(self.coordinator))
         self.coordinator.hass.data[DATA_DAYLIGHT] = SimpleNamespace(estimate=self.estimate)

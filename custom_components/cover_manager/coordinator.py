@@ -146,10 +146,13 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
     def _night_fallen(self, now: datetime) -> bool:
         """Vrai quand la nuit est celle du soir : prochaine ouverture demain.
 
-        Passé midi, le mode nuit est celui du soir, sauf si une lumière en
-        cours de confirmation s'apprête à rouvrir les volets.
+        Avant le coucher du soleil, un temps sombre peut encore s'éclaircir ;
+        après, seule une lumière en cours de confirmation rouvrirait les volets.
         """
-        return not self._day and now.hour >= 12 and "bright" not in self._since
+        if self._day or "bright" in self._since:
+            return False
+        sunset = self._sun_time("sunset", 0, now)
+        return sunset is not None and now.time() >= sunset
 
     # ------------------------------------------------------------ config
     @property
@@ -385,8 +388,8 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
         Sans capteur de luminosité, la plage horaire donne l'heure exacte. Avec
         un capteur, elle ne donne que des bornes : ouverture au plus tôt,
         fermeture au plus tard. L'heure annoncée est alors estimée d'après les
-        jours précédents (voir `_light_change`). En mode nuit passé midi,
-        l'ouverture annoncée est celle de demain.
+        jours précédents (voir `_light_change`). En mode nuit après
+        le coucher du soleil, l'ouverture annoncée est celle de demain.
 
         `only` restreint le résultat à l'action possible depuis l'état actuel :
         "ouverture" quand les volets sont fermés, "fermeture" sinon.
@@ -955,8 +958,8 @@ class CoverManagerCoordinator(DataUpdateCoordinator[CoordinatorData]):
     def _after_cold_close(self, now: datetime) -> bool:
         """Vrai après la fermeture du soir d'une journée froide.
 
-        Avec un capteur de luminosité : en mode nuit passé midi. Sans capteur :
-        après le coucher du soleil.
+        Avec un capteur de luminosité : en mode nuit après le coucher du
+        soleil. Sans capteur : après l'heure de fermeture liée au coucher.
         """
         if self.opts.get(CONF_LUX_SENSOR):
             return self._night_fallen(now)

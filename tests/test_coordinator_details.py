@@ -35,6 +35,7 @@ class DetailsTests(unittest.IsolatedAsyncioTestCase):
             data=None,
             covers=["cover.test"],
             hass=SimpleNamespace(
+                config=SimpleNamespace(latitude=48.85, longitude=2.35, elevation=35),
                 states=SimpleNamespace(get=self.states.get),
                 services=SimpleNamespace(async_call=AsyncMock()),
             ),

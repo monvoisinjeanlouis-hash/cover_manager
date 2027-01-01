@@ -39,7 +39,10 @@ class HeatAnticipationTests(unittest.IsolatedAsyncioTestCase):
             enabled=True,
             data=None,
             covers=[],
-            hass=SimpleNamespace(states=SimpleNamespace(get=self.states.get), services=self.services),
+            hass=SimpleNamespace(
+                config=SimpleNamespace(latitude=48.85, longitude=2.35, elevation=35),
+                states=SimpleNamespace(get=self.states.get), services=self.services,
+            ),
             _day=True,
             _heat=False,
             _cold=False,

@@ -241,10 +241,16 @@ class UpcomingTests(SunFixture):
     def test_night_in_window_can_still_open_today(self):
         # Mode nuit dans la plage : au plus tôt après un délai complet.
         self.coordinator.opts[CONF_LUX_SENSOR] = "sensor.lux"
-        self.at(11)
-        self.assertEqual(
-            self.upcoming()[0], ("ouverture", "2026-12-02T11:10:00", False)
-        )
+        for hour in (11, 15):  # Y compris un après-midi sombre.
+            self.at(hour)
+            self.assertEqual(
+                self.upcoming()[0], ("ouverture", f"2026-12-02T{hour}:10:00", False)
+            )
+
+    def test_night_after_sunset_opens_tomorrow(self):
+        self.coordinator.opts[CONF_LUX_SENSOR] = "sensor.lux"
+        self.at(18)
+        self.assertIn(("ouverture", "2026-12-03T07:00:00", False), self.upcoming())
 
     def test_confirmation_in_progress_sets_the_opening(self):
         self.coordinator.opts[CONF_LUX_SENSOR] = "sensor.lux"
