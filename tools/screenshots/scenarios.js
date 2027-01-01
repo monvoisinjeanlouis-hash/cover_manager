@@ -182,6 +182,15 @@ const hotRules = withDay({
 });
 const hotCovers = { "cover.baie_sejour": 30, "cover.fenetre_salon": 30, "cover.porte_fenetre_cuisine": 100 };
 
+const mixedRules = {
+  sejour: hotRules.sejour,
+  chambres: { ...hotRules.chambres, attributes: { ...hotRules.chambres.attributes,
+    fermeture_bloquee_par: ["binary_sensor.porte_fenetre_cuisine"],
+    volets: volets([["cover.chambre_parents", 100, "fermeture_bloquee"], ["cover.chambre_enfants", 100, "fermeture_bloquee"]]) } },
+  bureau: { state: "paused", attributes: { position_cible: null, raison: "automatisme en pause", fermeture_bloquee_par: [], details: {}, prochains_changements: [], journal: [],
+    volets: volets([["cover.bureau", 100, "sans_ordre"]]) } },
+};
+
 const coldDetails = (o = {}) => ({
   plage_horaire: plage({ fermeture: "17:00", fermeture_soleil: true, fermeture_froid: true }),
   jour: true, luminosite: lux(18200),
@@ -403,5 +412,23 @@ export const SCENARIOS = {
       }, { since: "2026-07-15T21:30:00+02:00" })])),
       covers: Object.fromEntries(Object.keys(COVERS).map((c) => [c, 0])),
     }),
+  },
+  "carte-compacte": {
+    kind: "card", now: SUMMER, width: 520, config: { layout: "compact", title: "Volets" },
+    hass: () => makeHass({ rules: hotRules, covers: hotCovers }),
+  },
+  "carte-compacte-etroite": {
+    kind: "card", now: SUMMER, width: 340, config: { layout: "compact" },
+    hass: () => makeHass({ rules: { ...mixedRules }, covers: hotCovers }),
+  },
+  "carte-tuile": {
+    kind: "card", now: SUMMER, width: 520, columns: 2,
+    configs: ["sejour", "chambres", "bureau"].map((id) => ({ layout: "tile", entities: [`sensor.${id}_regle_active`] })),
+    hass: () => makeHass({ rules: mixedRules, covers: hotCovers }),
+  },
+  "carte-tuile-sombre": {
+    kind: "card", now: SUMMER, width: 520, columns: 2, dark: true,
+    configs: [{ layout: "tile" }, { layout: "tile", entities: ["sensor.chambres_regle_active"] }, { layout: "compact" }],
+    hass: () => makeHass({ rules: mixedRules, covers: hotCovers }),
   },
 };

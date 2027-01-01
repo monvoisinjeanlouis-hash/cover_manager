@@ -38,9 +38,13 @@ const COVER_STATUS = {
   en_attente: { label: "En attente", color: "#868e96" },
 };
 
-const DEFAULTS = { illustration: true, show_timeline: true, show_next: true, show_covers: false };
+// Formats de la carte : complet, une ligne par groupe, ou tuile d'un seul groupe.
+const LAYOUTS = { full: "Complet", compact: "Compact", tile: "Tuile" };
+
+const DEFAULTS = { layout: "full", illustration: true, show_timeline: true, show_next: true, show_covers: false };
 
 const LABELS = {
+  layout: "Format",
   title: "Titre",
   entities: "Groupes (capteurs « Règle active »)",
   illustration: "Illustration",
@@ -48,7 +52,13 @@ const LABELS = {
   show_next: "Prochain changement",
   show_covers: "Détail des volets",
 };
-const HELPERS = { entities: "Laisser vide pour afficher tous les groupes." };
+const HELPERS = {
+  layout: "Compact : une ligne par groupe. Tuile : un seul groupe, le premier de la liste.",
+  entities: "Laisser vide pour afficher tous les groupes.",
+  illustration: "Format complet uniquement.",
+  show_timeline: "Format complet uniquement.",
+  show_covers: "Format complet uniquement.",
+};
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => (
   { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -138,6 +148,13 @@ class CoverManagerCard extends HTMLElement {
   static getConfigForm() {
     return {
       schema: [
+        {
+          name: "layout",
+          selector: { select: {
+            mode: "dropdown",
+            options: Object.entries(LAYOUTS).map(([value, label]) => ({ value, label })),
+          } },
+        },
         { name: "title", selector: { text: {} } },
         {
           name: "entities",
@@ -164,6 +181,9 @@ class CoverManagerCard extends HTMLElement {
     if (config.entities != null && !Array.isArray(config.entities)) {
       throw new Error("« entities » doit être une liste de capteurs « Règle active ».");
     }
+    if (config.layout != null && !Object.hasOwn(LAYOUTS, config.layout)) {
+      throw new Error(`« layout » doit valoir ${Object.keys(LAYOUTS).join(", ")}.`);
+    }
     this._config = { ...DEFAULTS, ...config };
     this._signature = "";
     if (this._hass) this._render();
@@ -175,10 +195,14 @@ class CoverManagerCard extends HTMLElement {
   }
 
   getCardSize() {
+    if (this._config?.layout === "tile") return 1;
+    if (this._config?.layout === "compact") return Math.max(1, this._groups().length);
     return 2 + this._groups().length * (this._config?.show_covers ? 3 : 2);
   }
 
   getGridOptions() {
+    if (this._config?.layout === "tile") return { columns: 6, rows: 1, min_columns: 4, min_rows: 1 };
+    if (this._config?.layout === "compact") return { columns: 12, min_columns: 6, min_rows: 1 };
     return { columns: 12, min_columns: 6, min_rows: 3 };
   }
 
@@ -203,9 +227,11 @@ class CoverManagerCard extends HTMLElement {
     const groups = sensors.map((id) => {
       const entry = hass.entities?.[id];
       const device = entry?.device_id ? hass.devices?.[entry.device_id] : undefined;
-      const sw = registry.find(
+      // L'appareil a aussi les interrupteurs Journée chaude et Journée froide.
+      const switches = registry.filter(
         (e) => e.device_id && e.device_id === entry?.device_id && e.entity_id.startsWith("switch."),
       );
+      const sw = switches.find((e) => e.entity_id.includes("automatisme")) || switches[0];
       const state = hass.states[id];
       return {
         id,
@@ -252,6 +278,13 @@ class CoverManagerCard extends HTMLElement {
       this._card = this.shadowRoot.querySelector("ha-card");
     }
     this._card.classList.toggle("dark", dark);
+    const layout = this._config.layout;
+    this._card.classList.toggle("tile", layout === "tile");
+    if (layout !== "full") {
+      this._card.innerHTML = !groups.length ? `<div class="groups">${this._empty()}</div>`
+        : layout === "tile" ? this._tile(groups[0], now) : this._compact(groups, now);
+      return;
+    }
     this._card.innerHTML = `
         ${this._header(groups, now, night)}
         <div class="groups">
@@ -374,6 +407,74 @@ class CoverManagerCard extends HTMLElement {
       ${!paused && this._config.show_timeline ? this._timeline(a, now) : ""}
       ${this._chips(a, now, paused)}
       ${this._config.show_covers ? this._covers(covers) : ""}
+    </div>`;
+  }
+
+  /** Résumé d'un groupe pour les formats réduits. */
+  _summary(g, now) {
+    const a = g.state?.attributes || {};
+    const rule = RULES[g.state?.state] || UNKNOWN_RULE;
+    const paused = g.state?.state === "paused";
+    const known = (a.volets || []).map((v) => v.position).filter((p) => p != null);
+    const position = known.length
+      ? Math.round(known.reduce((x, y) => x + y, 0) / known.length) : a.position_cible ?? null;
+    const event = this._config.show_next && !paused
+      ? (a.prochains_changements || []).find((e) => new Date(e.heure) > now) : null;
+    let next = "";
+    if (event) {
+      const { label, when, hint } = describeChange(event, a.details?.luminosite, (d) => dayTime(d, now));
+      const title = `${label} ${when}${hint ? ` : ${hint}` : ""}`;
+      next = `<span class="move" title="${esc(title)}"><ha-icon role="img" aria-label="${esc(label)}"
+        icon="mdi:arrow-${event.type === "ouverture" ? "up" : "down"}"></ha-icon>${esc(when)}</span>`;
+    }
+    const names = (a.fermeture_bloquee_par || []).map((id) => this._coverName(id)).join(", ");
+    // Une ouverture n'est un problème que si elle retient vraiment un volet.
+    const held = (a.volets || []).some((v) => v.statut === "fermeture_bloquee");
+    return {
+      rule, paused, position, next,
+      blocked: held ? `Fermeture bloquée${names ? ` par ${names}` : ""}` : "",
+      reason: a.raison || "",
+    };
+  }
+
+  _pauseButton(g, paused) {
+    if (!g.switchId) return "";
+    const label = `${paused ? "Réactiver l'automatisme" : "Mettre en pause"} : ${g.name}`;
+    return `<button class="round" data-action="toggle" data-entity="${esc(g.switchId)}" title="${esc(label)}" aria-label="${esc(label)}">
+      <ha-icon icon="${paused ? "mdi:play" : "mdi:pause"}"></ha-icon></button>`;
+  }
+
+  /** Format compact : une ligne par groupe. */
+  _compact(groups, now) {
+    const title = this._config.title;
+    return `${title ? `<div class="c-title">${esc(title)}</div>` : ""}
+      <div class="c-list">${groups.map((g) => {
+        const s = this._summary(g, now);
+        return `<div class="c-row" style="--c:${s.rule.color}">
+          <button class="hit" data-action="more-info" data-entity="${esc(g.id)}" title="${esc(s.reason)}">
+            ${this._badge(s.rule, g.state?.state)}
+            <span class="c-main"><span class="gname">${esc(g.name)}</span>${s.next}</span>
+            ${s.blocked ? `<ha-icon class="alert" icon="mdi:window-open-variant" role="img" aria-label="${esc(s.blocked)}" title="${esc(s.blocked)}"></ha-icon>` : ""}
+            <span class="pill"><span class="${s.position != null ? "lbl" : ""}">${esc(s.rule.label)}${s.position != null ? " ·&nbsp;" : ""}</span>${s.position != null ? `${s.position} %` : ""}</span>
+          </button>
+          ${this._pauseButton(g, s.paused)}
+        </div>`;
+      }).join("")}</div>`;
+  }
+
+  /** Format tuile : un groupe, à la taille des tuiles de Home Assistant. */
+  _tile(g, now) {
+    const s = this._summary(g, now);
+    const label = s.paused || s.position == null || g.state?.state === "waiting" ? s.rule.label : "";
+    const state = [label, s.position != null ? `${s.position} %` : ""].filter(Boolean).join(" · ");
+    return `<div class="t-row" style="--c:${s.rule.color}">
+      <button class="hit" data-action="more-info" data-entity="${esc(g.id)}" title="${esc(s.blocked || s.reason)}">
+        ${this._badge(s.rule, g.state?.state)}
+        <span class="grow"><span class="gname">${esc(this._config.title || g.name)}</span>
+          <span class="t-state">${s.blocked ? `<span class="alert">Fermeture bloquée</span>`
+            : `<span>${esc(state)}</span>${s.next}`}</span></span>
+      </button>
+      ${this._pauseButton(g, s.paused)}
     </div>`;
   }
 
@@ -648,6 +749,22 @@ const STYLES = `
   .cpos { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--k); }
 
+  /* ---- Formats compact et tuile */
+  .c-title { padding: 12px 14px 0; font-size: 16px; font-weight: 700; line-height: 20px; }
+  .c-list { padding: 6px 12px; }
+  .c-row { display: flex; gap: 10px; align-items: center; min-height: 48px; }
+  .c-row + .c-row { border-top: 1px solid color-mix(in srgb, currentColor 9%, transparent); }
+  .c-row .badge, .t-row .badge { width: 36px; height: 36px; }
+  .c-row .badge ha-icon, .t-row .badge ha-icon { --mdc-icon-size: 20px; }
+  .c-main { flex: 1; min-width: 0; display: flex; gap: 2px 12px; align-items: center; justify-content: space-between; }
+  .move { flex: none; display: inline-flex; gap: 2px; align-items: center; font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .move ha-icon { --mdc-icon-size: 14px; }
+  .alert { color: var(--error-color, #e03131); }
+  ha-icon.alert { --mdc-icon-size: 18px; flex: none; }
+  ha-card.tile { height: 100%; box-sizing: border-box; }
+  .t-row { display: flex; gap: 8px; align-items: center; height: 100%; min-height: 56px; box-sizing: border-box; padding: 0 10px; }
+  .t-state { display: flex; gap: 8px; align-items: center; min-width: 0; overflow: hidden; font-size: 12px; line-height: 16px; white-space: nowrap; }
+
   .empty { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; padding: 4px 2px; }
 
   /* ---- Animations, désactivées si l'utilisateur limite les mouvements */
@@ -676,6 +793,16 @@ const STYLES = `
     .hit { flex-basis: calc(100% - 40px); }
     .pill { order: 3; margin-left: 46px; }
   }
+  @container (max-width: 440px) {
+    /* Compact étroit : prochain mouvement sous le nom, position sans la règle. */
+    .c-main { flex-direction: column; align-items: flex-start; }
+    .c-main .gname, .c-main .move { max-width: 100%; }
+    .c-main .move { overflow: hidden; }
+    .c-row .pill { order: 0; margin-left: 0; padding: 0; border: 0; background: none; }
+    .c-row .pill::before { display: none; }
+    .c-row .pill .lbl { display: none; }
+  }
+  @container (max-width: 190px) { .t-row .round { display: none; } }
   @container (max-width: 280px) {
     .scene { opacity: .2; }
     .title { padding-right: 14px; }

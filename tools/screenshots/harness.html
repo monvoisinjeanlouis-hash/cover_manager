@@ -79,10 +79,15 @@ if (sc.kind === "card") {
   stage.classList.add("card");
   stage.style.width = `${sc.width || 520}px`;
   await load("../../custom_components/cover_manager/frontend/cover-manager-card.js");
-  el = document.createElement("cover-manager-card");
-  el.setConfig(sc.config || {});
-  stage.append(el);
-  el.hass = hass;
+  // `configs` : plusieurs cartes côte à côte, sur `columns` colonnes.
+  if (sc.configs) Object.assign(stage.style, { display: "grid", gap: "8px", gridTemplateColumns: `repeat(${sc.columns}, minmax(0, 1fr))` });
+  for (const config of sc.configs || [sc.config || {}]) {
+    el = document.createElement("cover-manager-card");
+    el.setConfig(config);
+    stage.append(el);
+    el.hass = hass;
+  }
+  if (sc.configs) el = stage;
 } else {
   await load("../../custom_components/cover_manager/frontend/cover-manager-panel.js");
   el = document.createElement("cover-manager-panel");
