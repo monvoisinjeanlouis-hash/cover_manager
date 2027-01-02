@@ -878,14 +878,21 @@ class CoverManagerPanel extends HTMLElement {
     const outside = [];
     const groups = [];
 
-    // --- Soleil : direction et hauteur
+    // --- Soleil : direction et hauteur ; une fois couché, heure du prochain lever
     const sun = states["sun.sun"]?.attributes;
+    const down = states["sun.sun"]?.state === "below_horizon";
     const azimuth = num(sun?.azimuth);
     const elevation = num(sun?.elevation);
-    if (azimuth != null && elevation != null) {
+    if (down && sun.next_rising) {
+      const rise = new Date(sun.next_rising).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+      outside.push(this._badge({
+        icon: "mdi:weather-sunset-up", entity: "sun.sun", tone: "indigo", text: rise,
+        title: `Prochain lever du soleil : ${rise}`,
+      }));
+    } else if (!down && azimuth != null && elevation != null) {
       const az = Math.round(azimuth) % 360;
-      const el = Math.round(elevation);
-      const up = elevation > 0;
+      // Légèrement négative au ras de l'horizon.
+      const el = Math.max(0, Math.round(elevation));
       // Mêmes critères que le moteur : soleil dans l'axe de la façade et assez haut.
       const sunny = entries.filter((e) => {
         const o = effective(e);
@@ -900,7 +907,7 @@ class CoverManagerPanel extends HTMLElement {
         title: `Azimut du soleil : ${az}° · ${sunny.length ? `façades dans l'axe : ${sunny.join(", ")}` : "aucune façade dans l'axe"}`,
       }));
       outside.push(this._badge({
-        icon: up ? "mdi:sun-angle-outline" : "mdi:weather-night", entity: "sun.sun", tone: up ? "grey" : "indigo",
+        icon: "mdi:sun-angle-outline", entity: "sun.sun",
         text: `${el}° ${sun.rising ? "↑" : "↓"}`,
         title: `Élévation du soleil : ${el}° (${sun.rising ? "monte" : "descend"})`,
       }));

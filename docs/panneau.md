@@ -14,6 +14,7 @@ L'en-tête résume le nombre de groupes et de volets, et indique si tous les aut
 | --- | --- |
 | **Azimut** | Direction du soleil ; orange si au moins une façade est dans l'axe du soleil, celui-ci étant assez haut. |
 | **Élévation** | Hauteur du soleil, et s'il monte ou descend. |
+| **Lever du soleil** | La nuit, heure du prochain lever, à la place de l'azimut et de l'élévation. |
 | **Température** | Température extérieure (sonde, sinon météo) et état du ciel ; bleu en journée froide. |
 | **Maximum prévu** | Maximum du jour ; rouge en journée chaude. |
 | **Luminosité** | Mesure du capteur, s'il y en a un. |

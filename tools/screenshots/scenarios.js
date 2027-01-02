@@ -52,7 +52,7 @@ function makeHass({ rules, covers = {}, extra = {}, sunUp = true, inherit = true
     });
   }
   st("sun.sun", sunUp ? "above_horizon" : "below_horizon", 
-    !sunUp ? { azimuth: 318, elevation: -6, rising: false }
+    !sunUp ? { azimuth: 318, elevation: -6, rising: false, next_rising: "2026-12-10T07:32:00+00:00" }
       : summer ? { azimuth: 196, elevation: 52, rising: false } : { azimuth: 158, elevation: 15, rising: true });
   st("weather.maison", "sunny", { friendly_name: "Maison", temperature: summer ? 27 : 3 });
   st("sensor.luminosite_exterieure", "32450", { friendly_name: "Luminosité extérieure", device_class: "illuminance", unit_of_measurement: "lx" });
